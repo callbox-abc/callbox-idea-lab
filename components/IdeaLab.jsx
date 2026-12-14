@@ -105,8 +105,6 @@ const TOOLTIPS = {
   custom: "Enter your own blog title and keywords to generate a full article from scratch",
   abrakada: "Magically surface trending B2B topics inspired by top SEO publications",
   regenerate: "Generate a fresh set of 5 topics for this event",
-  optimize: "Run an SEO audit and get an optimized version of this article",
-  apply: "Replace the current article content with the optimized version",
   graphics: "Generate AI image prompt ideas for this article",
   copyall: "Copy the full article including meta, excerpt, and content to clipboard",
   download: "Download this article as a .doc file",
@@ -432,10 +430,6 @@ export default function IdeaLab() {
   const [graphics, setGraphics] = useState(null);
   const [gfxLoading, setGfxLoading] = useState(false);
   const [includeImgPh, setIncludeImgPh] = useState(false);
-  const [optResult, setOptResult] = useState("");
-  const [optLoading, setOptLoading] = useState(false);
-  const [optDone, setOptDone] = useState(false);
-  const [optKw, setOptKw] = useState(null);
   const [counterText, setCounterText] = useState("");
   const [genMode, setGenMode] = useState("event");
   const [customTitle, setCustomTitle] = useState("");
@@ -602,9 +596,6 @@ const activeVoice =
     setView("detail");
     setDetailLoading(true);
     setGraphics(null);
-    setOptResult("");
-    setOptDone(false);
-    setOptKw(null);
     try {
       const res = await generateChecked(
         'Blog Callbox Inc."' + customTitle + '" PK:"' + customPK + '"' + (customSK ? ' SK:"' + customSK + '"' : "") + " Cat:" + customCat + ". " + btP + " " + activeVoice + "\n\n" + articleContextBlock({ title: customTitle, primaryKeyword: customPK, secondaryKeywords: customSK, blogType }) + (userFactsBlock(customFacts) ? "\n\n" + userFactsBlock(customFacts) + "\n\n" : " ") + 'ONLY JSON:{meta_title(50-58 chars),meta_description(140-152 chars and ends with a period),slug(3-5 words lowercase hyphenated),excerpt,content(' + bt.min + "-" + bt.max + ' words (aim for about ' + Math.round((bt.min + bt.max) / 2) + '),"## " main headings and "### " sub-headings plus the GEO formats,' + YEAR + "),service,industries}",
@@ -657,9 +648,6 @@ const activeVoice =
     setView("detail");
     setDetailLoading(true);
     setGraphics(null);
-    setOptResult("");
-    setOptDone(false);
-    setOptKw(null);
     try {
       const res = await generateChecked(
         'Blog Callbox Inc."' + tp.title + '" "' + tp.hook + '" svc:' + tp.service + ". " + btP + " " + activeVoice + "\n\n" + articleContextBlock({ title: tp.title, blogType, service: tp.service, hook: tp.hook }) + ' ONLY JSON:{meta_title(50-58 chars),meta_description(140-152 chars and ends with a period),slug(3-5 words lowercase hyphenated),excerpt,content(' + bt.min + "-" + bt.max + ' words (aim for about ' + Math.round((bt.min + bt.max) / 2) + '),"## " main headings and "### " sub-headings plus the GEO formats,' + YEAR + ")}",
@@ -708,41 +696,6 @@ const activeVoice =
     } finally {
       setGfxLoading(false);
     }
-  };
-
-  const runOptimize = async () => {
-    if (!selTopic?.content) return;
-    setAiError("");
-    setOptLoading(true);
-    setOptResult("");
-    setOptDone(false);
-    setOptKw(null);
-    try {
-      const kwRaw = await callAI(
-        'SEO:"' + selTopic.title + '" Content:' + selTopic.content.substring(0, 2500) + ". ONLY JSON:{seo_score:num,seo_grade:str,primary_keywords:[{keyword,density,search_intent,volume_estimate,relevance_score}],recommendations:[str],readability_score:num}",
-        1800,
-        true
-      );
-      const kw = parseJSON(kwRaw);
-      setOptKw(kw);
-      setOptResult(
-        normalizeContent(await callAI(
-          "Optimize Callbox article. De-humanize+SEO. Recs:" + ((kw && kw.recommendations) || []).join(";") + ". " + bt.label + ":" + bt.min + "-" + bt.max + ' words. Use "## " main headings and "### " sub-headings only, never "# " or "####", and no Table of Contents. ONLY text. GEO CHECKLIST: keep or add the 40-60 word Quick Answer blockquote near the top; each ## section starts with a direct answer sentence; paragraphs max 3 sentences; convert multi-attribute comparisons to markdown tables and processes to numbered lists; remove throat-clearing intros; do not add statistics that are not already in the article; use "> " for callouts.\n\n' + selTopic.content
-        ))
-      );
-    } catch (e) {
-      fail(e);
-    } finally {
-      setOptLoading(false);
-    }
-  };
-
-  const applyOpt = () => {
-    if (!selTopic || !optResult) return;
-    const updated = { ...selTopic, content: optResult, savedAt: new Date().toISOString() };
-    setSelTopic(updated);
-    updateBucket(updated);
-    setOptDone(true);
   };
 
   const runBpRewrite = async (item) => {
@@ -962,9 +915,6 @@ const activeVoice =
     setView("detail");
     setDetailLoading(false);
     setGraphics(Array.isArray(it.graphics) && it.graphics.length ? it.graphics : null);
-    setOptResult("");
-    setOptKw(null);
-    setOptDone(false);
   };
 
   const bDraw = showBucket ? (
@@ -1019,8 +969,6 @@ const activeVoice =
                   setView("list");
                   setSelTopic(null);
                   setGraphics(null);
-                  setOptResult("");
-                  setOptKw(null);
                 }}
                 style={{ padding: "6px 14px", borderRadius: 8, border: "1px solid " + t.bd, background: "transparent", color: t.tx, cursor: "pointer", fontSize: 13 }}
               >
@@ -1157,61 +1105,6 @@ const activeVoice =
                   );
                 })()}
                 {selTopic.content && <GeoCheckCard content={selTopic.content} t={t} graphics={graphics} approvedNums={approvedNumbers(approvedFacts)} meta={{ primaryKeyword: selTopic.primaryKeyword, blogType: selTopic.blogType, userFacts: selTopic.userFacts }} />}
-
-                {selTopic.content && (
-                  <div style={{ marginTop: 24, padding: 20, borderRadius: 12, background: t.cd, border: "1px solid " + t.bd }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-                      <b style={{ fontSize: 16 }}>📦 Blog Packed</b>
-                      {!optResult && !optLoading && (
-                        <Tip text={TOOLTIPS.optimize}>
-                          <button onClick={runOptimize} style={{ padding: "8px 20px", borderRadius: 8, border: "none", background: "linear-gradient(135deg,#6366f1,#0891b2)", color: "#fff", cursor: "pointer", fontSize: 13, fontWeight: 600 }}>
-                            ✨ Optimize
-                          </button>
-                        </Tip>
-                      )}
-                    </div>
-                    {optLoading && <Loader />}
-                    {optKw && !optLoading && (
-                      <div style={{ display: "flex", gap: 10, marginBottom: 12 }}>
-                        {[
-                          ["SEO", optKw.seo_score, optKw.seo_score >= 80 ? "#22c55e" : optKw.seo_score >= 60 ? "#f59e0b" : "#ef4444"],
-                          ["Read", optKw.readability_score, optKw.readability_score >= 70 ? "#22c55e" : "#f59e0b"],
-                        ].map(([l, v, c], i) => (
-                          <div key={i} style={{ padding: 12, borderRadius: 8, background: t.tb, textAlign: "center", flex: 1 }}>
-                            <div style={{ fontSize: 22, fontWeight: 700, color: c }}>{v}</div>
-                            <div style={{ fontSize: 12, color: t.ts }}>{l}</div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    {optResult && !optLoading && (
-                      <div style={{ borderRadius: 8, border: "1px solid " + t.bd, overflow: "hidden" }}>
-                        <div style={{ padding: "10px 16px", borderBottom: "1px solid " + t.bd, display: "flex", justifyContent: "space-between" }}>
-                          <b style={{ fontSize: 13 }}>Optimized</b>
-                          <div style={{ display: "flex", gap: 6 }}>
-                            <Tip text="Copy optimized content">
-                              <button onClick={() => copyText(optResult, setCopied, "optCp")} style={{ ...btnS(false), fontSize: 12 }}>
-                                {copied === "optCp" ? "✓" : "Copy"}
-                              </button>
-                            </Tip>
-                            {!optDone ? (
-                              <Tip text={TOOLTIPS.apply}>
-                                <button onClick={applyOpt} style={{ padding: "6px 16px", borderRadius: 6, border: "none", background: "#16a34a", color: "#fff", cursor: "pointer", fontSize: 12, fontWeight: 600 }}>
-                                  Apply
-                                </button>
-                              </Tip>
-                            ) : (
-                              <span style={{ fontSize: 12, color: t.sT }}>✓ Applied</span>
-                            )}
-                          </div>
-                        </div>
-                        <div style={{ padding: 16, maxHeight: 350, overflowY: "auto" }}>
-                          <Content text={optResult} t={t} />
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
 
                 {selTopic.content && (
                   <div style={{ marginTop: 18, padding: 18, borderRadius: 12, background: t.cd, border: "1px solid " + t.bd }}>
