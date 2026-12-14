@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useRef, useEffect } from "react";
 import { loadDrafts, saveDrafts, exportDrafts, parseImport } from "../lib/draftStore";
-import { callAI } from "../lib/ai";
+import { callAI, scoutClaims } from "../lib/ai";
 import { GEO_RULES } from "../lib/geoRules";
 import { writingInstruction } from "../lib/writingInstruction";
 import { articleContextBlock } from "../lib/articleContext";
@@ -437,6 +437,8 @@ export default function IdeaLab() {
   const [customPK, setCustomPK] = useState("");
   const [customSK, setCustomSK] = useState("");
   const [customFacts, setCustomFacts] = useState("");
+  const [scoutedClaims, setScoutedClaims] = useState([]);
+  const [scoutLoading, setScoutLoading] = useState(false);
   const [approvedFacts, setApprovedFacts] = useState([emptyFact()]);
   const [customCat, setCustomCat] = useState(CATS[0]);
   const [customLoading, setCustomLoading] = useState(false);
@@ -620,6 +622,35 @@ const activeVoice =
       setDetailLoading(false);
       setCustomLoading(false);
     }
+  };
+
+  const runScoutClaims = async () => {
+    const q = customTitle.trim() || customPK.trim();
+    if (!q) return;
+    setScoutLoading(true);
+    setAiError("");
+    try {
+      const res = await scoutClaims(q, customCat !== "Any" ? customCat : "");
+      let claims = parseJSON(res.text);
+      if (!Array.isArray(claims)) {
+        const m = (res.text || "").match(/\[[\s\S]*\]/);
+        if (m) claims = parseJSON(m[0]);
+      }
+      if (Array.isArray(claims) && claims.length) {
+        setScoutedClaims(claims);
+      } else if (res.sources && res.sources.length) {
+        setScoutedClaims(res.sources.map((s) => ({ claim: s.title, source: "Web Research", year: YEAR, url: s.uri })));
+      }
+    } catch (e) {
+      fail(e);
+    } finally {
+      setScoutLoading(false);
+    }
+  };
+
+  const addScoutedClaim = (sc) => {
+    const line = (sc.year || YEAR) + " " + (sc.source || "Industry Report") + (sc.url ? " (" + sc.url + ")" : "") + ": " + sc.claim;
+    setCustomFacts((prev) => (prev ? prev.trim() + "\n" + line : line));
   };
 
   const genAbrakada = async () => {
@@ -1364,16 +1395,63 @@ const activeVoice =
                 </div>
                 <div style={{ marginBottom: 18 }}>{btSel}</div>
                 <div style={{ marginBottom: 14 }}>
-                  <label htmlFor="custom-facts" style={{ fontSize: 13, fontWeight: 600, display: "block", marginBottom: 5 }}>
-                    Facts and sources to use (optional)
-                  </label>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                    <label htmlFor="custom-facts" style={{ fontSize: 13, fontWeight: 600 }}>
+                      Facts and sources to use (optional)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={runScoutClaims}
+                      disabled={scoutLoading || (!customTitle.trim() && !customPK.trim())}
+                      style={{
+                        padding: "4px 12px",
+                        borderRadius: 6,
+                        border: "1px solid " + t.bd,
+                        background: t.sf,
+                        color: t.tx,
+                        cursor: scoutLoading || (!customTitle.trim() && !customPK.trim()) ? "default" : "pointer",
+                        fontSize: 12,
+                        fontWeight: 600,
+                        opacity: scoutLoading || (!customTitle.trim() && !customPK.trim()) ? 0.5 : 1,
+                      }}
+                    >
+                      {scoutLoading ? "🔍 Scouting live sources..." : "🔍 Scout Web Research"}
+                    </button>
+                  </div>
+                  {scoutedClaims.length > 0 && (
+                    <div style={{ marginBottom: 10, padding: 12, borderRadius: 8, background: t.tb, border: "1px solid " + t.bd }}>
+                      <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 8, color: t.ac }}>
+                        💡 You can also use these verified claims:
+                      </div>
+                      {scoutedClaims.map((sc, i) => (
+                        <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 6, fontSize: 12 }}>
+                          <div style={{ flex: 1 }}>
+                            <span>&bull; "{sc.claim}"</span>{" "}
+                            <b style={{ color: t.ts }}>({sc.source}, {sc.year})</b>{" "}
+                            {sc.url && (
+                              <a href={sc.url} target="_blank" rel="noopener noreferrer" style={{ color: "#38bdf8", textDecoration: "underline" }}>
+                                [source]
+                              </a>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => addScoutedClaim(sc)}
+                            style={{ padding: "3px 8px", borderRadius: 4, border: "1px solid " + t.bd, background: t.sf, color: t.tx, cursor: "pointer", fontSize: 11, whiteSpace: "nowrap" }}
+                          >
+                            + Use Claim
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   <textarea
                     id="custom-facts"
                     value={customFacts}
                     maxLength={MAX_USER_FACTS}
                     onChange={(e) => setCustomFacts(e.target.value)}
                     rows={5}
-                    placeholder={"One per line, with source and year. e.g. 2025 Forrester report: 68% of buyers prefer ..."}
+                    placeholder={"One per line, with source and year. e.g. 2025 Forrester report (https://...): 68% of buyers prefer ..."}
                     style={{ ...inpS, resize: "vertical", fontFamily: "inherit" }}
                   />
                   <div style={{ fontSize: 12, color: t.ts, marginTop: 4 }}>

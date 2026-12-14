@@ -61,14 +61,19 @@ export async function POST(req) {
 
   const url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(MODEL) + ":generateContent";
 
+  const payload = {
+    contents: [{ role: "user", parts: [{ text: prompt }] }],
+    generationConfig,
+  };
+  if (body?.grounding) {
+    payload.tools = [{ googleSearch: {} }];
+  }
+
   try {
     const res = await fetchGemini(url, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig,
-      }),
+      body: JSON.stringify(payload),
     });
 
     const data = await res.json().catch(() => ({}));
@@ -91,7 +96,17 @@ export async function POST(req) {
       );
     }
 
-    return NextResponse.json({ text, finishReason: candidate?.finishReason || null });
+    const metadata = candidate?.groundingMetadata;
+    const sources = [];
+    if (metadata?.groundingChunks) {
+      metadata.groundingChunks.forEach((c) => {
+        if (c.web?.uri) {
+          sources.push({ title: c.web.title || "", uri: c.web.uri });
+        }
+      });
+    }
+
+    return NextResponse.json({ text, sources, finishReason: candidate?.finishReason || null });
   } catch (err) {
     return NextResponse.json({ error: "Could not reach Gemini: " + (err?.message || "unknown error") }, { status: 502 });
   }
