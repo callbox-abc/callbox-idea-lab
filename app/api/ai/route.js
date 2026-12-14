@@ -4,8 +4,24 @@ export const runtime = "nodejs";
 // Long articles can take a while to generate.
 export const maxDuration = 60;
 
-const MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const MAX_PROMPT_CHARS = 40000;
+
+// Gemini sometimes answers 429/500/503 during demand spikes. Retry a couple of times
+// with a short backoff before giving up, so one blip does not fail a whole generation.
+const RETRY_STATUSES = new Set([429, 500, 503]);
+const RETRY_DELAYS_MS = [1500, 3500];
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function fetchGemini(url, init) {
+  let res = await fetch(url, init);
+  for (const delay of RETRY_DELAYS_MS) {
+    if (!RETRY_STATUSES.has(res.status)) break;
+    await sleep(delay);
+    res = await fetch(url, init);
+  }
+  return res;
+}
 
 export async function POST(req) {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -39,11 +55,14 @@ export async function POST(req) {
   // 2.5 Flash spends output tokens on "thinking" by default, which can
   // truncate long answers. Turn it off for this tool.
   if (/2\.5.*flash/i.test(MODEL)) generationConfig.thinkingConfig = { thinkingBudget: 0 };
+  // Gemini 3.x Flash thinks by default (thousands of tokens) and can hit the output cap
+  // mid-article. "minimal" keeps thinking off, like the 2.5 setting above.
+  else if (/gemini-3.*flash/i.test(MODEL)) generationConfig.thinkingConfig = { thinkingLevel: "minimal" };
 
   const url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(MODEL) + ":generateContent";
 
   try {
-    const res = await fetch(url, {
+    const res = await fetchGemini(url, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
