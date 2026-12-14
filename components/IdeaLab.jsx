@@ -12,7 +12,7 @@ import { MAX_FACTS, MAX_USER_FACTS, emptyFact, isIncompleteFact, approvedNumbers
 import { parseJSON } from "../lib/parseJSON";
 import { MAX_ATTEMPTS, validateArticle, repairPrompt, clampMeta, failureSummary, wordDistance, guardRegressions } from "../lib/postCheck";
 import { normalizeContent } from "../lib/normalizeContent";
-import { extractSections, buildGraphicsPrompt, normalizePlan, resolveSlots, withImagePlaceholders, altTextList, imageSheet, TOOL_LABEL } from "../lib/graphicsPlan";
+import { extractSections, buildGraphicsPrompt, normalizePlan, resolveSlots, withImagePlaceholders, altTextList, imageSheet, TOOL_LABEL, layoutFamily, LAYOUT_FAMILIES, slug } from "../lib/graphicsPlan";
 
 const YEAR = new Date().getFullYear();
 const RL = { US: "🦅 US", SG: "🦁 SG", AU: "🕷️ AU" };
@@ -73,7 +73,7 @@ const CATS = ["Lead Generation", "Event Marketing", "ABM", "Appointment Setting"
 const BTYPES = [
   { id: "listicle", label: "Listicle", min: 1500, max: 1800 },
   { id: "howto", label: "How-To", min: 1700, max: 2000 },
-  { id: "article", label: "Article", min: 500, max: 800 },
+  { id: "article", label: "Article", min: 1300, max: 1600 },
   { id: "strategy", label: "Strategy", min: 1800, max: 2000 },
 ];
 const BP_CUSTOM_MAX = 1000;
@@ -81,15 +81,17 @@ const BP_CUSTOM_CHIPS = ["Shorten the introduction", "Add a comparison table", "
 const KEEP_TONE = "Keep current tone";
 const TONES = [KEEP_TONE, "Professional", "Conversational/Casual", "Informative", "Encouraging/Positive", "Witty/Humorous", "Assertive/Confident"];
 
-const VOICE = `Role:SEO & AEO Content Strategist for Callbox Inc (callboxinc.com). Style:casual but authoritative,peer-to-peer,EEAT. Structure:Meta Title(50-58ch),Meta Description(140-152ch ending with a period),H1 with primary keyword,First Fold Rule(keyword in first 50-100 words),AEO Definition Box(2-sentence Featured Snippet answer),Expert Tip callout boxes,2-3 soft CTAs + 1 hard CTA for Callbox,provided Callbox benchmarks or qualitative statements,NEVER em dashes,Slug 3-5 words. `;
+const SHARED_EXECUTIVE_TONE = ` TONE (applies to every sentence): Write for senior revenue leaders (CROs, VPs of Sales, Heads of Demand Generation) at B2B companies in the article's industry. Use an authoritative executive cadence: compound, flowing sentences that average 14-22 words (aim for about 17 or 18 on average, because drafts usually run longer than planned), with varied structure and professional clarity, crisp and direct but substantive. No sentence may exceed 28 words: split it at a comma or a conjunction. Do not write runs of short staccato sentences of 4-6 words in the style of a children's primer (for example three terse declaratives in a row); join related ideas into one well-built sentence instead. Never end a paragraph on an empty declarative such as "Continuous adaptation ensures market resilience" or "Strategic execution ensures superior pipeline conversion"; end on a concrete tactic, a real-world constraint, or a measurable outcome taken only from the provided facts. Use natural terminology and semantic synonyms instead of repeating the exact keyword, and never bold it.`;
 
-const VOICE_LISTICLE = `Role:SEO & AEO Content Strategist for Callbox Inc (callboxinc.com). Style:casual but authoritative,peer-to-peer,EEAT. Structure: Hook(industry pain point,2-3 sentences) -> AEO Definition Box(2-sentence Featured Snippet) -> Main Listicle Body(categorized named players with 1-2 sentence specialty descriptions per entry) -> Industry Insight callout (a provided Callbox benchmark or a qualitative trend) -> Benefits/Integration section (bulleted; quantify only with provided proof points or sourced statistics, otherwise describe benefits qualitatively) -> Lead Gen section(what works,ABM+multi-channel+content) -> Callbox Highlight(leads the vendor section,3-5 sentences,outcome language using only figures from CALLBOX PROOF POINTS: deals closed,leads generated,dollar amounts) -> Competitors(1-2 sentences each,niche framing only,NO head-to-head prose comparison. Named peer agencies may appear only as rows of the single ROUNDUP TABLE defined in the PEER SET block (use Not published for any unapproved data). Tables are also allowed for non-vendor comparisons such as cost ranges or timelines. Each gets their own lane) -> Expert Tip callout -> Closing CTA. Rules: Callbox always listed first in any vendor section. Competitors described by specialty/niche only; the roundup table is the only side-by-side with Callbox. Only Callbox gets outcome/results language. Vendor section sandwiched between educational content and CTAs. 2-3 soft CTAs + 1 hard CTA for Callbox.`;
+const VOICE = `Role:SEO & AEO Content Strategist for Callbox Inc (callboxinc.com). Style:casual but authoritative,peer-to-peer,EEAT. Structure:Meta Title(50-58ch),Meta Description(140-152ch ending with a period),H1 with primary keyword,First Fold Rule(keyword in first 50-100 words),AEO Definition Box(2-sentence Featured Snippet answer),Expert Tip callout boxes,2-3 soft CTAs + 1 hard CTA for Callbox,provided Callbox benchmarks or qualitative statements,NEVER em dashes,Slug 3-5 words. ` + SHARED_EXECUTIVE_TONE;
 
-const VOICE_HOWTO = `Role:SEO & AEO Content Strategist for Callbox Inc (callboxinc.com). Style:casual but authoritative,conversational,peer-to-peer,EEAT. Structure: Hook(2-3 sentence conversational opener with rhetorical question addressing a real pain point) -> "What this covers" teaser(bullet list of what reader will learn) -> AEO Definition Box(direct 2-sentence answer to the core question,quotable for AI/search snippets) -> Numbered Steps or Phases(each step has a bold label + 2-3 sub-tactics or sub-points,actionable and specific) -> Key Insight callouts(standalone pull-quote lines mid-section,italicized or bold,not in a box) -> Industry-Specific Application section(tailor the how-to per vertical or use case relevant to the topic) -> Callbox reference(woven in naturally via a case study result or outcome stat taken only from CALLBOX PROOF POINTS,NOT a hard vendor pitch) -> FAQ section(4-6 questions,concise AEO-optimized answers,direct,no fluff) -> Closing(2-3 lines,forward-looking,motivational,no hard sell). Rules: Steps must be actionable not theoretical. Each step should answer "how exactly" not just "what". Callbox only appears once mid-article as a soft proof point and once in the final CTA. NEVER list Callbox as one of many vendors. FAQ answers must be self-contained and answer-engine ready.`;
+const VOICE_LISTICLE = `Role:SEO & AEO Content Strategist for Callbox Inc (callboxinc.com). Style:casual but authoritative,peer-to-peer,EEAT. Structure: Hook(industry pain point,2-3 sentences) -> AEO Definition Box(2-sentence Featured Snippet) -> Main Listicle Body(categorized named players with 1-2 sentence specialty descriptions per entry) -> Industry Insight callout (a provided Callbox benchmark or a qualitative trend) -> Benefits/Integration section (bulleted; quantify only with provided proof points or sourced statistics, otherwise describe benefits qualitatively) -> Lead Gen section(what works,ABM+multi-channel+content) -> Callbox Highlight(leads the vendor section,3-5 sentences,outcome language using only figures from CALLBOX PROOF POINTS: deals closed,leads generated,dollar amounts) -> Competitors(1-2 sentences each,niche framing only,NO head-to-head prose comparison. Named peer agencies may appear only as rows of the single ROUNDUP TABLE defined in the PEER SET block (use Not published for any unapproved data). Tables are also allowed for non-vendor comparisons such as cost ranges or timelines. Each gets their own lane) -> Expert Tip callout -> Closing CTA. Rules: Callbox always listed first in any vendor section. Competitors described by specialty/niche only; the roundup table is the only side-by-side with Callbox. Only Callbox gets outcome/results language. Vendor section sandwiched between educational content and CTAs. 2-3 soft CTAs + 1 hard CTA for Callbox.` + SHARED_EXECUTIVE_TONE;
 
-const VOICE_STRATEGY = `Role:SEO & AEO Content Strategist for Callbox Inc (callboxinc.com). Style:authoritative,data-forward,market-intelligence tone,EEAT. Structure: Opening(2-3 sentences,authoritative market context,NO rhetorical question,1 qualitative market fact or a provided Callbox benchmark in first 50-100 words) -> "What this Guide Covers" section(short paragraph or bullet list framing the scope and who it is for) -> "Why This Matters in [YEAR]" section(market forces + competitive pressures + buyer behavior shifts,2-3 bullets or short paragraphs,data-backed) -> Core Strategy Pillars(4-6 named pillars or trends,NOT numbered steps,each has bold sub-label + 2-3 paragraphs + supporting data or insight callout) -> Key Insight callouts(standalone data lines mid-section,format: bold provided benchmark or qualitative point + 1-sentence context) -> Industry or Regional Application section(contextualizes strategy for a specific market,vertical,or geography relevant to the topic) -> "Key Takeaways" section(3-5 bullets or short paragraphs,forward-looking,synthesizes the pillars) -> Callbox closing CTA(positioned as a trusted long-term partner,references multichannel approach + proven results,NEVER listed among competitors,1 hard CTA). TONE (applies to every sentence): Write for senior revenue leaders (CROs, VPs of Sales, Heads of Demand Generation) at B2B companies in the article's industry. Use an authoritative executive cadence: compound, flowing sentences that average 14-22 words (aim for about 17 or 18 on average, because drafts usually run longer than planned), with varied structure and professional clarity, crisp and direct but substantive. No sentence may exceed 28 words: split it at a comma or a conjunction. Do not write runs of short staccato sentences of 4-6 words in the style of a children's primer (for example three terse declaratives in a row); join related ideas into one well-built sentence instead. Never end a paragraph on an empty declarative such as "Continuous adaptation ensures market resilience" or "Strategic execution ensures superior pipeline conversion"; end on a concrete tactic, a real-world constraint, or a measurable outcome taken only from the provided facts. Use natural terminology and semantic synonyms instead of repeating the exact keyword, and never bold it. Rules: NO FAQ section. Strategy blogs close with Key Takeaways then Callbox CTA only. Stats must appear in at least 3 sections. Each pillar must connect back to business growth or pipeline impact. Callbox appears only in the closing section.`;
+const VOICE_HOWTO = `Role:SEO & AEO Content Strategist for Callbox Inc (callboxinc.com). Style:casual but authoritative,conversational,peer-to-peer,EEAT. Structure: Hook(2-3 sentence conversational opener with rhetorical question addressing a real pain point) -> "What this covers" teaser(bullet list of what reader will learn) -> AEO Definition Box(direct 2-sentence answer to the core question,quotable for AI/search snippets) -> Numbered Steps or Phases(each step has a bold label + 2-3 sub-tactics or sub-points,actionable and specific) -> Key Insight callouts(standalone pull-quote lines mid-section,italicized or bold,not in a box) -> Industry-Specific Application section(tailor the how-to per vertical or use case relevant to the topic) -> Callbox reference(woven in naturally via a case study result or outcome stat taken only from CALLBOX PROOF POINTS,NOT a hard vendor pitch) -> FAQ section(4-6 questions,concise AEO-optimized answers,direct,no fluff) -> Closing(2-3 lines,forward-looking,motivational,no hard sell). Rules: Steps must be actionable not theoretical. Each step should answer "how exactly" not just "what". Callbox only appears once mid-article as a soft proof point and once in the final CTA. NEVER list Callbox as one of many vendors. FAQ answers must be self-contained and answer-engine ready.` + SHARED_EXECUTIVE_TONE;
 
-const VOICE_ARTICLE = `Role:SEO & AEO Content Strategist for Callbox Inc (callboxinc.com). Style:human,editorial,personality-driven,peer-to-peer,EEAT. Structure: Hook(1-3 sentences,punchy and personality-driven, can be a relatable scenario,a bold statement,a quote,or a metaphor. NO corporate opener. Keyword must appear within first 50-100 words) -> "What this Blog Covers" section(1 short conversational paragraph telling the reader exactly what they will get,friendly tone) -> Context or Why It Matters section(2-3 short paragraphs or bullets,frames the problem or market reality,light data or observation,no heavy stats dump) -> Core Body Sections(thematic sections NOT numbered steps NOT named pillars,each uses bold inline sub-labels or questions as mini-subheadings inside flowing prose mixed with bullets,editorial and conversational throughout) -> Inline callouts(short bold questions or statements used as visual breaks inside sections) -> Regional or Audience Breakdown section(optional but include when topic has geographic or segment angle,short and specific) -> Key Takeaways section(3-5 lines max,punchy,forward-looking,no fluff) -> FAQ section(optional,include when topic has common buyer questions,4-6 questions,answers written like a real person not a bot,direct and warm) -> Closing CTA(warm and conversational,1-2 sentences + one action prompt,NO hard sell language). Rules: This is the most human and creative blog type. Humor,metaphors,and personality are encouraged. Less data-heavy than Strategy. Less instructional than How-To. Callbox appears naturally in the body once as a soft proof point and once in the closing CTA. NEVER list Callbox among competitors.`;
+const VOICE_STRATEGY = `Role:SEO & AEO Content Strategist for Callbox Inc (callboxinc.com). Style:authoritative,data-forward,market-intelligence tone,EEAT. Structure: Opening(2-3 sentences,authoritative market context,NO rhetorical question,1 qualitative market fact or a provided Callbox benchmark in first 50-100 words) -> "What this Guide Covers" section(short paragraph or bullet list framing the scope and who it is for) -> "Why This Matters in [YEAR]" section(market forces + competitive pressures + buyer behavior shifts,2-3 bullets or short paragraphs,data-backed) -> Core Strategy Pillars(4-6 named pillars or trends,NOT numbered steps,each has bold sub-label + 2-3 paragraphs + supporting data or insight callout) -> Key Insight callouts(standalone data lines mid-section,format: bold provided benchmark or qualitative point + 1-sentence context) -> Industry or Regional Application section(contextualizes strategy for a specific market,vertical,or geography relevant to the topic) -> "Key Takeaways" section(3-5 bullets or short paragraphs,forward-looking,synthesizes the pillars) -> Callbox closing CTA(positioned as a trusted long-term partner,references multichannel approach + proven results,NEVER listed among competitors,1 hard CTA).` + SHARED_EXECUTIVE_TONE + ` Rules: NO FAQ section. Strategy blogs close with Key Takeaways then Callbox CTA only. Stats must appear in at least 3 sections. Each pillar must connect back to business growth or pipeline impact. Callbox appears only in the closing section.`;
+
+const VOICE_ARTICLE = `Role:SEO & AEO Content Strategist for Callbox Inc (callboxinc.com). Style:human,editorial,personality-driven,peer-to-peer,EEAT. Structure: Hook(1-3 sentences,punchy and personality-driven, can be a relatable scenario,a bold statement,a quote,or a metaphor. NO corporate opener. Keyword must appear within first 50-100 words) -> "What this Blog Covers" section(1 short conversational paragraph telling the reader exactly what they will get,friendly tone) -> Context or Why It Matters section(2-3 short paragraphs or bullets,frames the problem or market reality,light data or observation,no heavy stats dump) -> Core Body Sections(thematic sections NOT numbered steps NOT named pillars,each uses bold inline sub-labels or questions as mini-subheadings inside flowing prose mixed with bullets,editorial and conversational throughout) -> Inline callouts(short bold questions or statements used as visual breaks inside sections) -> Regional or Audience Breakdown section(optional but include when topic has geographic or segment angle,short and specific) -> Key Takeaways section(3-5 lines max,punchy,forward-looking,no fluff) -> FAQ section(optional,include when topic has common buyer questions,4-6 questions,answers written like a real person not a bot,direct and warm) -> Closing CTA(warm and conversational,1-2 sentences + one action prompt,NO hard sell language). Rules: This is the most human and creative blog type. Humor,metaphors,and personality are encouraged. Less data-heavy than Strategy. Less instructional than How-To. Callbox appears naturally in the body once as a soft proof point and once in the closing CTA. NEVER list Callbox among competitors.` + SHARED_EXECUTIVE_TONE;
 
 const lt = { bg: "#fff", sf: "#f7f7f8", cd: "#fff", bd: "#e5e5e5", tx: "#1a1a1a", ts: "#6b6b6b", ac: "#2a2a2a", tb: "#f0f0f0", tt: "#4a4a4a", ib: "#fff", tg: "#e5e5e5", ea: "#1a1a1a", eb: "#f7f7f8", et: "#1a1a1a", eA: "#fff", sT: "#2a7a2a", hc: "#fafafa" };
 const dk = { bg: "#121212", sf: "#1a1a1a", cd: "#1e1e1e", bd: "#2a2a2a", tx: "#e0e0e0", ts: "#888", ac: "#e0e0e0", tb: "#2a2a2a", tt: "#aaa", ib: "#1a1a1a", tg: "#333", ea: "#e0e0e0", eb: "#1e1e1e", et: "#c0c0c0", eA: "#121212", sT: "#88cc88", hc: "#252525" };
@@ -605,12 +607,13 @@ const activeVoice =
     setOptKw(null);
     try {
       const res = await generateChecked(
-        'Blog Callbox Inc."' + customTitle + '" PK:"' + customPK + '"' + (customSK ? ' SK:"' + customSK + '"' : "") + " Cat:" + customCat + ". " + btP + " " + activeVoice + "\n\n" + articleContextBlock({ title: customTitle, primaryKeyword: customPK, secondaryKeywords: customSK, blogType }) + (userFactsBlock(customFacts) ? "\n\n" + userFactsBlock(customFacts) + "\n\n" : " ") + 'ONLY JSON:{meta_title(50-58 chars),meta_description(140-152 chars and ends with a period),excerpt,content(' + bt.min + "-" + bt.max + ' words (aim for about ' + Math.round((bt.min + bt.max) / 2) + '),"## " main headings and "### " sub-headings plus the GEO formats,' + YEAR + "),service,industries}",
+        'Blog Callbox Inc."' + customTitle + '" PK:"' + customPK + '"' + (customSK ? ' SK:"' + customSK + '"' : "") + " Cat:" + customCat + ". " + btP + " " + activeVoice + "\n\n" + articleContextBlock({ title: customTitle, primaryKeyword: customPK, secondaryKeywords: customSK, blogType }) + (userFactsBlock(customFacts) ? "\n\n" + userFactsBlock(customFacts) + "\n\n" : " ") + 'ONLY JSON:{meta_title(50-58 chars),meta_description(140-152 chars and ends with a period),slug(3-5 words lowercase hyphenated),excerpt,content(' + bt.min + "-" + bt.max + ' words (aim for about ' + Math.round((bt.min + bt.max) / 2) + '),"## " main headings and "### " sub-headings plus the GEO formats,' + YEAR + "),service,industries}",
         { title: customTitle, primaryKeyword: customPK.trim(), blogType, wordRange: { min: bt.min, max: bt.max }, approvedNums: approvedNumbers(approvedFacts), userFacts: cleanUserFacts(customFacts) }
       );
       if (res) {
         reportChecks(res);
-        const full = { ...stub, ...res.parsed, title: customTitle, blogType, primaryKeyword: customPK.trim(), userFacts: cleanUserFacts(customFacts), graphics: null, savedAt: new Date().toISOString() };
+        const slg = (res.parsed && res.parsed.slug) || slug(customPK.trim() || customTitle);
+        const full = { ...stub, ...res.parsed, title: customTitle, slug: slg, blogType, primaryKeyword: customPK.trim(), userFacts: cleanUserFacts(customFacts), graphics: null, savedAt: new Date().toISOString() };
         setSelTopic(full);
         setBucket((prev) => {
           const ex = prev.find((b) => b.title === customTitle);
@@ -659,12 +662,13 @@ const activeVoice =
     setOptKw(null);
     try {
       const res = await generateChecked(
-        'Blog Callbox Inc."' + tp.title + '" "' + tp.hook + '" svc:' + tp.service + ". " + btP + " " + activeVoice + "\n\n" + articleContextBlock({ title: tp.title, blogType, service: tp.service, hook: tp.hook }) + ' ONLY JSON:{meta_title(50-58 chars),meta_description(140-152 chars and ends with a period),excerpt,content(' + bt.min + "-" + bt.max + ' words (aim for about ' + Math.round((bt.min + bt.max) / 2) + '),"## " main headings and "### " sub-headings plus the GEO formats,' + YEAR + ")}",
+        'Blog Callbox Inc."' + tp.title + '" "' + tp.hook + '" svc:' + tp.service + ". " + btP + " " + activeVoice + "\n\n" + articleContextBlock({ title: tp.title, blogType, service: tp.service, hook: tp.hook }) + ' ONLY JSON:{meta_title(50-58 chars),meta_description(140-152 chars and ends with a period),slug(3-5 words lowercase hyphenated),excerpt,content(' + bt.min + "-" + bt.max + ' words (aim for about ' + Math.round((bt.min + bt.max) / 2) + '),"## " main headings and "### " sub-headings plus the GEO formats,' + YEAR + ")}",
         { title: tp.title, primaryKeyword: "", blogType, wordRange: { min: bt.min, max: bt.max }, approvedNums: approvedNumbers(approvedFacts) }
       );
       if (res) {
         reportChecks(res);
-        const full = { ...stub, ...res.parsed, blogType, graphics: null, savedAt: new Date().toISOString() };
+        const slg = (res.parsed && res.parsed.slug) || slug(tp.title);
+        const full = { ...stub, ...res.parsed, slug: slg, blogType, graphics: null, savedAt: new Date().toISOString() };
         setSelTopic(full);
         setBucket((prev) => {
           const ex = prev.find((b) => b.title === tp.title);
@@ -842,12 +846,63 @@ const activeVoice =
   // Placeholders are added to the exported copy only when the checkbox is on; otherwise the content is untouched.
   const exportContent = (tp) => (includeImgPh && Array.isArray(tp.graphics) && tp.graphics.length ? withImagePlaceholders(tp.content || "", tp.graphics) : tp.content || "");
 
+  const metaTableHtml = (tp) => {
+    if (!tp) return "";
+    const title = escHtml(tp.title || "");
+    const slg = escHtml(tp.slug || slug(tp.primaryKeyword || tp.primary_keyword || tp.title || "article"));
+    const mTitle = escHtml(tp.meta_title || "");
+    const mDesc = escHtml(tp.meta_description || "");
+    const pKw = escHtml(tp.primaryKeyword || tp.primary_keyword || "");
+    const fam = layoutFamily(tp.title, slg, tp.blogType);
+    const featLayout = escHtml(fam + " (" + (LAYOUT_FAMILIES[fam] || "layout") + ")");
+
+    let inlineLayouts = "checklist, steps";
+    if (Array.isArray(tp.graphics) && tp.graphics.length) {
+      const inlines = tp.graphics.filter((g) => g.slot === "inline").map((g) => g.type || g.tool);
+      if (inlines.length) inlineLayouts = inlines.join(", ");
+    } else if (tp.blogType === "strategy") {
+      inlineLayouts = "checklist (vetting criteria), steps (4-week multichannel cadence)";
+    } else if (tp.blogType === "howto") {
+      inlineLayouts = "steps (process sequence), checklist (implementation criteria)";
+    } else if (tp.blogType === "listicle") {
+      inlineLayouts = "roundup table (peer matrix), checklist (selection criteria)";
+    } else {
+      inlineLayouts = "checklist (evaluation criteria), pillars (core architecture)";
+    }
+
+    return (
+      "<table border='1' cellpadding='6' cellspacing='0' style='border-collapse:collapse;width:100%;margin:14px 0;font-family:Arial,sans-serif;font-size:11pt'>\n" +
+      "  <tr><td style='width:24%;background:#f3f3f3'><b>H1</b></td><td>" + title + "</td></tr>\n" +
+      "  <tr><td style='background:#f3f3f3'><b>Slug</b></td><td>" + slg + "</td></tr>\n" +
+      "  <tr><td style='background:#f3f3f3'><b>Meta Title</b></td><td>" + mTitle + "</td></tr>\n" +
+      "  <tr><td style='background:#f3f3f3'><b>Meta Description</b></td><td>" + mDesc + "</td></tr>\n" +
+      "  <tr><td style='background:#f3f3f3'><b>Primary Keyword</b></td><td>" + pKw + "</td></tr>\n" +
+      "  <tr><td style='background:#f3f3f3'><b>Featured Graphic Layout</b></td><td>" + featLayout + "</td></tr>\n" +
+      "  <tr><td style='background:#f3f3f3'><b>Inline Graphic Layouts</b></td><td>" + escHtml(inlineLayouts) + "</td></tr>\n" +
+      "</table>\n"
+    );
+  };
+
   const dlDoc = (tp) => {
-    const safeName = (tp.title || "article").replace(/[^a-z0-9 _-]/gi, "").trim().replace(/\s+/g, "-").toLowerCase();
+    const slg = tp.slug || slug(tp.primaryKeyword || tp.primary_keyword || tp.title || "article");
+    const safeName = (slg || "article").replace(/[^a-z0-9 _-]/gi, "").trim().replace(/\s+/g, "-").toLowerCase();
     const h = blocksToHtml(exportContent(tp));
+    const metaTable = metaTableHtml({ ...tp, slug: slg });
     const b = new Blob(
-      ["\ufeff", "<html><head><meta charset='utf-8'></head><body style='font-family:Arial;max-width:700px;margin:40px auto;line-height:1.7'><h1>" + escHtml(tp.title || "") + "</h1>" + h + "</body></html>"],
-      { type: "application/msword" }
+      [
+        "\ufeff",
+        "<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word'>" +
+        "<head><meta charset='utf-8'><title>" + escHtml(tp.title || "") + "</title>" +
+        "<style>body{font-family:Arial,sans-serif;line-height:1.7;max-width:720px;margin:40px auto}" +
+        "table{border-collapse:collapse;width:100%;margin:14px 0}td,th{border:1px solid #bbb;padding:6px 10px;vertical-align:top;text-align:left}th{background:#f3f3f3}" +
+        "h1{font-size:24pt}h2{font-size:17pt}h3{font-size:13pt}blockquote{background:#f3f3f3;border-left:4px solid #231F20;margin:16px 0;padding:12px 18px}</style>" +
+        "</head><body>" +
+        metaTable +
+        "<h1>" + escHtml(tp.title || "") + "</h1>" +
+        h +
+        "</body></html>",
+      ],
+      { type: "application/msword;charset=utf-8" }
     );
     const u = URL.createObjectURL(b);
     const a = document.createElement("a");
@@ -860,7 +915,9 @@ const activeVoice =
   };
 
   const cpHtml = async (tp) => {
-    const html = blocksToHtml(exportContent(tp));
+    const slg = tp.slug || slug(tp.primaryKeyword || tp.primary_keyword || tp.title || "article");
+    const metaTable = metaTableHtml({ ...tp, slug: slg });
+    const html = metaTable + "<h1>" + escHtml(tp.title || "") + "</h1>\n" + blocksToHtml(exportContent(tp));
     try {
       if (!navigator.clipboard || typeof navigator.clipboard.write !== "function" || typeof ClipboardItem === "undefined") throw new Error("unsupported");
       await navigator.clipboard.write([
@@ -877,9 +934,14 @@ const activeVoice =
   };
 
   const cpAll = (tp) => {
+    const slg = tp.slug || slug(tp.primaryKeyword || tp.primary_keyword || tp.title || "article");
+    const fam = layoutFamily(tp.title, slg, tp.blogType);
     let x = (tp.title || "").toUpperCase() + "\n" + "=".repeat(40) + "\n\n";
+    x += "Slug: " + slg + "\n";
     if (tp.meta_title) x += "Meta title: " + tp.meta_title + "\n";
-    if (tp.meta_description) x += "Meta: " + tp.meta_description + "\n\n";
+    if (tp.meta_description) x += "Meta: " + tp.meta_description + "\n";
+    if (tp.primaryKeyword || tp.primary_keyword) x += "Primary keyword: " + (tp.primaryKeyword || tp.primary_keyword) + "\n";
+    x += "Featured graphic layout: " + fam + " (" + (LAYOUT_FAMILIES[fam] || "") + ")\n\n";
     if (tp.excerpt) x += tp.excerpt + "\n\n---\n\n";
     x += blocksToPlainText(exportContent(tp));
     x += "---\nCallbox Inc.\n";
