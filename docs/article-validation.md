@@ -48,6 +48,7 @@ Word count tolerance is 15% either side of the blog type's range (`WORD_TOLERANC
 | Old statistics | a `%`, `$`, million or billion figure in a non-Callbox sentence citing a year two or more years old |
 | **Unapproved figures** | a sentence states a figure that is not an approved proof point or approved fact. Catches digits (`40%`, `$50`, `3x`, `doubled`) **and spelled-out figures** ("an average of six to ten", "a third of buyers", "nine out of ten", "twenty five percent") |
 | Closing CTA | the last paragraph does not name Callbox |
+| Sentence cadence | the average prose sentence is longer than 22 or shorter than 14 words (needs at least 10 sentences). Headings, table rows, list items and the "Last updated" line are not counted. The repair message lists the 6 longest sentences to split, or short neighbours to join. Defined by `sentenceStats()` and `CADENCE` in `lib/postCheck.js` |
 | Structure | no table or list; no visible `**Last updated:** <year>` line |
 | Roundups | missing the peer table (Provider / Strategy, Best For, Target Deal Size, Pricing Model / Cost, Avg Conversion Rate), or a software tool listed as a provider |
 | Peer table data | any provider-style table (roundup or not) whose Target Deal Size, Pricing Model / Cost or Avg Conversion Rate cell is anything other than "Not published", unless that exact text is in the user's facts |
