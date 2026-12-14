@@ -26,7 +26,7 @@ Open http://localhost:3000
 | Variable | Required | Notes |
 |---|---|---|
 | `GEMINI_API_KEY` | yes | Get one at https://aistudio.google.com/apikey |
-| `GEMINI_MODEL` | no | Defaults to `gemini-2.5-flash` |
+| `GEMINI_MODEL` | no | Defaults to `gemini-3.5-flash-lite` |
 
 The key is only read inside `app/api/ai/route.js` (server-side). It is never sent to the browser, so do **not** prefix it with `NEXT_PUBLIC_`.
 
