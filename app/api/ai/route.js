@@ -70,13 +70,24 @@ export async function POST(req) {
   }
 
   try {
-    const res = await fetchGemini(url, {
+    let res = await fetchGemini(url, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify(payload),
     });
 
-    const data = await res.json().catch(() => ({}));
+    let data = await res.json().catch(() => ({}));
+
+    // If grounding was requested and failed with 429 quota exhaustion or unsupported, retry immediately without grounding
+    if (!res.ok && body?.grounding && (res.status === 429 || /quota|exhausted|limit|unsupported/i.test(data?.error?.message || ""))) {
+      delete payload.tools;
+      res = await fetchGemini(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+        body: JSON.stringify(payload),
+      });
+      data = await res.json().catch(() => ({}));
+    }
 
     if (!res.ok) {
       return NextResponse.json(
