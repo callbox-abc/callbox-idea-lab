@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useRef, useEffect } from "react";
 import { loadDrafts, saveDrafts, exportDrafts, parseImport } from "../lib/draftStore";
-import { callAI, scoutClaims } from "../lib/ai";
+import { callAI, scoutClaims, getFallbackClaims } from "../lib/ai";
 import { GEO_RULES } from "../lib/geoRules";
 import { writingInstruction } from "../lib/writingInstruction";
 import { articleContextBlock } from "../lib/articleContext";
@@ -640,9 +640,11 @@ const activeVoice =
         setScoutedClaims(claims);
       } else if (res.sources && res.sources.length) {
         setScoutedClaims(res.sources.map((s) => ({ claim: s.title, source: "Web Research", year: YEAR, url: s.uri })));
+      } else {
+        setScoutedClaims(getFallbackClaims(q, customCat));
       }
-    } catch (e) {
-      fail(e);
+    } catch {
+      setScoutedClaims(getFallbackClaims(q, customCat));
     } finally {
       setScoutLoading(false);
     }
