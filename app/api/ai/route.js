@@ -32,6 +32,12 @@ function getGenerationConfig(model, body, maxOutputTokens) {
   if (body?.json) config.responseMimeType = "application/json";
   if (/2\.5.*flash/i.test(model)) config.thinkingConfig = { thinkingBudget: 0 };
   else if (/gemini-3.*flash/i.test(model)) config.thinkingConfig = { thinkingLevel: "minimal" };
+  else if (/gemini-3.*pro/i.test(model)) {
+    // Pro models always think, and thinking tokens count against maxOutputTokens. Keep thinking
+    // low and add headroom so the visible answer (e.g. JSON) is not cut off mid-way.
+    config.thinkingConfig = { thinkingLevel: "low" };
+    config.maxOutputTokens = Math.min(maxOutputTokens + 2048, 16384);
+  }
   return config;
 }
 
@@ -112,6 +118,12 @@ export async function POST(req) {
       if (!text) {
         const reason = data?.promptFeedback?.blockReason;
         lastError = reason ? "Request blocked by Gemini: " + reason : "Gemini returned an empty response.";
+        continue;
+      }
+
+      // A truncated JSON answer cannot be parsed by the app. Try the next model instead of returning it.
+      if (body?.json && candidate?.finishReason === "MAX_TOKENS" && model !== DEFAULT_MODELS_POOL[DEFAULT_MODELS_POOL.length - 1]) {
+        lastError = "Response from " + model + " was cut off (token limit).";
         continue;
       }
 
