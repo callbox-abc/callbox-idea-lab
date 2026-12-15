@@ -4,13 +4,17 @@ export const runtime = "nodejs";
 // Long articles can take a while to generate.
 export const maxDuration = 60;
 
-const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+const DEFAULT_MODELS_POOL = [
+  process.env.GEMINI_MODEL || "gemini-2.5-flash",
+  "gemini-3.1-pro-preview",
+  "gemini-3.5-flash-lite",
+];
 const MAX_PROMPT_CHARS = 40000;
 
 // Gemini sometimes answers 429/500/503 during demand spikes. Retry a couple of times
 // with a short backoff before giving up, so one blip does not fail a whole generation.
 const RETRY_STATUSES = new Set([429, 500, 503]);
-const RETRY_DELAYS_MS = [1500, 3500];
+const RETRY_DELAYS_MS = [1200, 2500];
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function fetchGemini(url, init) {
@@ -21,6 +25,14 @@ async function fetchGemini(url, init) {
     res = await fetch(url, init);
   }
   return res;
+}
+
+function getGenerationConfig(model, body, maxOutputTokens) {
+  const config = { maxOutputTokens, temperature: 0.7 };
+  if (body?.json) config.responseMimeType = "application/json";
+  if (/2\.5.*flash/i.test(model)) config.thinkingConfig = { thinkingBudget: 0 };
+  else if (/gemini-3.*flash/i.test(model)) config.thinkingConfig = { thinkingLevel: "minimal" };
+  return config;
 }
 
 export async function POST(req) {
@@ -49,50 +61,78 @@ export async function POST(req) {
 
   const maxOutputTokens = Math.min(Math.max(parseInt(body?.maxTokens, 10) || 4096, 256), 8192);
 
-  const generationConfig = { maxOutputTokens, temperature: 0.7 };
-  // Ask Gemini for strict JSON when the caller expects JSON back.
-  if (body?.json) generationConfig.responseMimeType = "application/json";
-  // 2.5 Flash spends output tokens on "thinking" by default, which can
-  // truncate long answers. Turn it off for this tool.
-  if (/2\.5.*flash/i.test(MODEL)) generationConfig.thinkingConfig = { thinkingBudget: 0 };
-  // Gemini 3.x Flash thinks by default (thousands of tokens) and can hit the output cap
-  // mid-article. "minimal" keeps thinking off, like the 2.5 setting above.
-  else if (/gemini-3.*flash/i.test(MODEL)) generationConfig.thinkingConfig = { thinkingLevel: "minimal" };
+  let lastError = null;
 
-  const url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(MODEL) + ":generateContent";
+  for (const model of DEFAULT_MODELS_POOL) {
+    const generationConfig = getGenerationConfig(model, body, maxOutputTokens);
+    const url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent";
 
-  try {
-    const res = await fetchGemini(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig,
-      }),
-    });
-
-    const data = await res.json().catch(() => ({}));
-
-    if (!res.ok) {
-      return NextResponse.json(
-        { error: data?.error?.message || "Gemini request failed (" + res.status + ")." },
-        { status: 502 }
-      );
+    const payload = {
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      generationConfig,
+    };
+    if (body?.grounding) {
+      payload.tools = [{ googleSearch: {} }];
     }
 
-    const candidate = data?.candidates?.[0];
-    const text = (candidate?.content?.parts || []).map((p) => p.text || "").join("");
+    try {
+      let res = await fetchGemini(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+        body: JSON.stringify(payload),
+      });
 
-    if (!text) {
-      const reason = data?.promptFeedback?.blockReason;
-      return NextResponse.json(
-        { error: reason ? "Request blocked by Gemini: " + reason : "Gemini returned an empty response." },
-        { status: 502 }
-      );
+      let data = await res.json().catch(() => ({}));
+
+      // If grounding was requested and failed with 429 quota exhaustion or unsupported, retry immediately without grounding
+      if (!res.ok && body?.grounding && (res.status === 429 || /quota|exhausted|limit|unsupported/i.test(data?.error?.message || ""))) {
+        delete payload.tools;
+        res = await fetchGemini(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+          body: JSON.stringify(payload),
+        });
+        data = await res.json().catch(() => ({}));
+      }
+
+      // If model hit daily free-tier limit or resource exhaustion, fail over to the next model in pool
+      if (!res.ok && (res.status === 429 || /quota|exhausted|limit exceeded/i.test(data?.error?.message || ""))) {
+        lastError = data?.error?.message || "Quota exceeded on " + model;
+        continue;
+      }
+
+      if (!res.ok) {
+        lastError = data?.error?.message || "Gemini request failed (" + res.status + ").";
+        continue;
+      }
+
+      const candidate = data?.candidates?.[0];
+      const text = (candidate?.content?.parts || []).map((p) => p.text || "").join("");
+
+      if (!text) {
+        const reason = data?.promptFeedback?.blockReason;
+        lastError = reason ? "Request blocked by Gemini: " + reason : "Gemini returned an empty response.";
+        continue;
+      }
+
+      const metadata = candidate?.groundingMetadata;
+      const sources = [];
+      if (metadata?.groundingChunks) {
+        metadata.groundingChunks.forEach((c) => {
+          if (c.web?.uri) {
+            sources.push({ title: c.web.title || "", uri: c.web.uri });
+          }
+        });
+      }
+
+      return NextResponse.json({ text, sources, model, finishReason: candidate?.finishReason || null });
+    } catch (err) {
+      lastError = err?.message || "Network error reaching Gemini";
     }
-
-    return NextResponse.json({ text, finishReason: candidate?.finishReason || null });
-  } catch (err) {
-    return NextResponse.json({ error: "Could not reach Gemini: " + (err?.message || "unknown error") }, { status: 502 });
   }
+
+  return NextResponse.json(
+    { error: "All AI models reached rate limit: " + (lastError || "please try again shortly.") },
+    { status: 502 }
+  );
 }
