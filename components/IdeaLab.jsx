@@ -1130,13 +1130,13 @@ const activeVoice =
     const avg = lens.length ? Math.round(lens.reduce((a, n) => a + n, 0) / lens.length) : 0;
     const weekAgo = now ? now.getTime() - 7 * 86400000 : 0;
     const touched = bucket.filter((b) => ["Draft", "Review"].includes(stOf(b)) && stampOf(b) >= weekAgo).length;
-    const recent = [...bucket].sort((a, b) => stampOf(b) - stampOf(a)).slice(0, 8);
+    const recent = [...bucket].sort((a, b) => stampOf(b) - stampOf(a)).slice(0, 10);
     const upcoming = now
       ? events
           .map((ev) => ({ ev, at: Date.parse((ev.date || "").slice(0, 10)) }))
           .filter((x) => x.at && x.at >= new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime())
           .sort((a, b) => a.at - b.at)
-          .slice(0, 6)
+          .slice(0, 8)
       : [];
     const stats = [
       ["Drafts in progress", counts.Draft + counts.Review, touched + " edited this week"],
@@ -1160,17 +1160,17 @@ const activeVoice =
             </button>
           </div>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 14 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 16 }}>
           {stats.map(([l, v, sub]) => (
-            <div key={l} style={{ ...card, padding: "14px 16px" }}>
-              <div style={{ color: t.ts, fontSize: 12 }}>{l}</div>
-              <div style={{ fontSize: 26, fontWeight: 600, margin: "4px 0" }}>{v}</div>
+            <div key={l} style={{ ...card, padding: "18px 20px" }}>
+              <div style={{ color: t.ts, fontSize: 13 }}>{l}</div>
+              <div style={{ fontSize: 32, fontWeight: 600, margin: "6px 0", letterSpacing: -0.5, fontVariantNumeric: "tabular-nums" }}>{v}</div>
               <div style={{ color: t.ts, fontSize: 12 }}>{sub}</div>
             </div>
           ))}
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 16, marginTop: 18 }}>
-          <div style={card}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 20, marginTop: 20, alignItems: "stretch" }}>
+          <div style={{ ...card, flex: "3 1 520px", minWidth: 0 }}>
             <div style={{ display: "flex", justifyContent: "space-between", padding: "12px 16px" }}>
               <b>Recent drafts</b>
               <span onClick={() => goTab(2)} style={{ color: t.ts, cursor: "pointer" }}>
@@ -1182,18 +1182,18 @@ const activeVoice =
               <div
                 key={b.title}
                 onClick={() => (b.content ? openFromBucket(b) : (setDSel(b.title), goTab(2)))}
-                style={{ display: "flex", gap: 12, alignItems: "center", padding: "10px 16px", borderTop: "1px solid " + t.bd, cursor: "pointer" }}
+                style={{ display: "flex", gap: 12, alignItems: "center", padding: "13px 16px", borderTop: "1px solid " + t.bd, cursor: "pointer", fontSize: 14 }}
                 onMouseEnter={(e) => (e.currentTarget.style.background = t.hc)}
                 onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
               >
                 <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{b.title}</span>
-                <span style={{ color: t.ts, width: 80, fontSize: 12 }}>{b.industry || ""}</span>
-                <span style={{ width: 92, fontSize: 12 }}>{statusPill(stOf(b))}</span>
-                <span style={{ color: t.ts, width: 44, textAlign: "right", fontSize: 12 }}>{fmtDate(b.editedAt || b.savedAt)}</span>
+                <span style={{ color: t.ts, width: 110, fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{b.industry || ""}</span>
+                <span style={{ width: 100, fontSize: 12 }}>{statusPill(stOf(b))}</span>
+                <span style={{ color: t.ts, width: 56, textAlign: "right", fontSize: 12 }}>{fmtDate(b.editedAt || b.savedAt)}</span>
               </div>
             ))}
           </div>
-          <div style={card}>
+          <div style={{ ...card, flex: "2 1 360px", minWidth: 0 }}>
             <div style={{ display: "flex", justifyContent: "space-between", padding: "12px 16px" }}>
               <b>Upcoming events</b>
               <span style={{ color: t.ts }}>{RL[region]}</span>
@@ -1204,7 +1204,7 @@ const activeVoice =
               const days = Math.round((at - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86400000);
               const n = bucket.filter((b) => b.event === ev.name).length;
               return (
-                <div key={ev.id} style={{ display: "flex", gap: 12, alignItems: "center", padding: "10px 16px", borderTop: "1px solid " + t.bd }}>
+                <div key={ev.id} style={{ display: "flex", gap: 14, alignItems: "center", padding: "13px 16px", borderTop: "1px solid " + t.bd }}>
                   <div style={{ width: 36, textAlign: "center", background: t.ib, borderRadius: 6, fontSize: 9, color: t.ts, padding: "3px 0" }}>
                     {d.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" }).toUpperCase()}
                     <b style={{ display: "block", fontSize: 14, color: t.tx }}>{d.getUTCDate()}</b>
@@ -1846,7 +1846,7 @@ const activeVoice =
 
   // ---------- Main view ----------
   return shell(
-      <div style={{ ...mx, ...(tab === 1 || (tab === 2 && dView !== "list") ? { maxWidth: "none", padding: "20px 28px" } : { padding: 18 }) }}>
+      <div style={{ ...mx, ...(tab === 0 || tab === 1 || tab === 3 || (tab === 2 && dView !== "list") ? { maxWidth: "none", padding: "20px 28px" } : { padding: 18 }) }}>
         {tab === 0 && homeView}
 
         {tab === 1 && view === "list" && (() => {
@@ -2386,8 +2386,8 @@ const activeVoice =
                   </Tip>
                 ))}
               </div>
-              <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-start" }}>
-                <div style={{ ...card, flex: "2 1 460px", padding: 16, minWidth: 0 }}>
+              <div style={{ display: "flex", gap: 20, flexWrap: "wrap", alignItems: "stretch" }}>
+                <div style={{ ...card, flex: "3 1 520px", padding: 20, minWidth: 0 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, gap: 8, flexWrap: "wrap" }}>
                     <b>Content & SEO copy</b>
                     <button onClick={() => copyText(counterText, setCopied, "counterCopy")} disabled={!counterText} style={{ ...btnS(false), fontSize: 12, padding: "4px 10px", opacity: counterText ? 1 : 0.5 }}>
@@ -2397,7 +2397,7 @@ const activeVoice =
                   {bucket.filter((b) => b.content).length > 0 && (
                     <div style={{ marginBottom: 12 }}>
                       <label style={{ fontSize: 12, color: t.ts, display: "block", marginBottom: 4 }}>Load from Bucket</label>
-                      <Tip text="Load a saved article into the counter">
+                      <Tip block text="Load a saved article into the counter">
                         <select
                           onChange={(e) => {
                             const it = bucket.find((b) => b.title === e.target.value);
@@ -2422,7 +2422,7 @@ const activeVoice =
                       </Tip>
                     </div>
                   )}
-                  <textarea value={counterText} onChange={(e) => setCounterText(e.target.value)} placeholder="Paste content here..." style={{ ...inpS, minHeight: 260, resize: "vertical", lineHeight: 1.7 }} />
+                  <textarea value={counterText} onChange={(e) => setCounterText(e.target.value)} placeholder="Paste content here..." style={{ ...inpS, minHeight: "max(260px, calc(100vh - 560px))", resize: "vertical", lineHeight: 1.7 }} />
                   <div style={{ marginTop: 12 }}>
                     <label style={{ fontSize: 12, color: t.ts, display: "block", marginBottom: 4 }}>Meta title ({counterMeta.length} / 60 chars)</label>
                     <input value={counterMeta} onChange={(e) => setCounterMeta(e.target.value)} style={inpS} />
@@ -2432,7 +2432,7 @@ const activeVoice =
                     <textarea value={counterDesc} onChange={(e) => setCounterDesc(e.target.value)} rows={2} style={{ ...inpS, resize: "vertical", fontFamily: "inherit" }} />
                   </div>
                 </div>
-                <div style={{ ...card, flex: "1 1 300px", padding: 16, minWidth: 0 }}>
+                <div style={{ ...card, flex: "1 1 340px", maxWidth: "100%", padding: 20, minWidth: 0 }}>
                   <b>SEO & platform limits</b>
                   <div style={{ marginTop: 14 }}>
                     {limits.map(([label, v, max, unit, [txt, col]]) => (
