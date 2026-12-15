@@ -5,7 +5,7 @@ import React, { useState, useMemo, useRef, useEffect } from "react";
 import { loadDrafts, saveDrafts, exportDrafts, parseImport, moveDraft, STATUSES } from "../lib/draftStore";
 import { callAI, scoutClaims, getFallbackClaims } from "../lib/ai";
 import { GEO_RULES } from "../lib/geoRules";
-import { writingInstruction } from "../lib/writingInstruction";
+import { writingInstruction, REWRITE_CRAFT } from "../lib/writingInstruction";
 import { articleContextBlock } from "../lib/articleContext";
 import { parseBlocks, escHtml, blocksToHtml, blocksToPlainText } from "../lib/contentBlocks";
 import { geoCheck } from "../lib/geoCheck";
@@ -860,6 +860,8 @@ const activeVoice =
             changeLine +
             " ONLY return the rewritten article text, no preamble.\n\n" +
             factLock +
+            "\n\n" +
+            REWRITE_CRAFT +
             customBlock +
             "\n\n" +
             item.content
