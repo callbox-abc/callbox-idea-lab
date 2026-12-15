@@ -4,6 +4,7 @@
 import { VOICE_HOWTO, VOICE_STRATEGY, VOICE_ARTICLE } from "../lib/blogTypes";
 import { blogTypeOf, LOW_PROMOTION_EDITS, LOW_PROMOTION_RULES, lowPromotionVoice, voiceFor } from "../lib/articlePrompt";
 import { lowPromotionFailures, neutralizeQuickAnswer, validateArticle } from "../lib/postCheck";
+import { normalizeContent } from "../lib/normalizeContent";
 import { articleContextBlock } from "../lib/articleContext";
 import { dedupeLastUpdated, monthInLastUpdated } from "../lib/generateArticle";
 
@@ -123,6 +124,16 @@ const qaFixed = neutralizeQuickAnswer("Hook.\n\n> **Quick Answer:** This proven 
 check("Quick Answer result verbs swapped", /helps you reach buyers, supporting reply rates and letting growth/.test(qaFixed) && !/proven/.test(qaFixed));
 check("the rest of the article is untouched", /It ensures nothing here\./.test(qaFixed));
 check("Strategy is 1500-1800 in low mode, 1800-2000 otherwise; other types unchanged", blogTypeOf("strategy", "low").min === 1500 && blogTypeOf("strategy", "low").max === 1800 && blogTypeOf("strategy").min === 1800 && blogTypeOf("howto", "low").min === 1700);
+
+// 8. FAQ answers are plain paragraphs
+const faqIn = "## Frequently Asked Questions\n\n### How do you find IT directors?  \n### You find them by mapping roles and checking company news before any outreach.\n\n### What do finance leaders want?\n\n**They want cost reduction, lower risk and a clear return on the purchase.**\n\n### A normal question?\n\nA normal answer.\n\n## Your Next Step\n\nTalk.";
+const faqOut = normalizeContent(faqIn);
+check("an answer written as a ### heading becomes a paragraph", /### How do you find IT directors\?\n You|### How do you find IT directors\?\nYou find them/.test(faqOut) && !/### You find/.test(faqOut));
+check("a fully bold answer is unwrapped", /### What do finance leaders want\?\n\nThey want cost reduction/.test(faqOut) && !/\*\*They want/.test(faqOut));
+check("question trailing spaces are trimmed", !/\?  \n/.test(faqOut));
+check("a normal Q and A and the next section are untouched", /### A normal question\?\n\nA normal answer\./.test(faqOut) && /## Your Next Step\n\nTalk\./.test(faqOut));
+check("normalizeContent is idempotent here", normalizeContent(faqOut) === faqOut);
+check("a bold lead-in inside an answer is kept", /\*\*Note:\*\* text/.test(normalizeContent("### Q?\n\n**Note:** text here and more.")));
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");
 process.exit(fail ? 1 : 0);
