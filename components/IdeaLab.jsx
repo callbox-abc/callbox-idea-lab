@@ -19,7 +19,7 @@ import { extractSections, buildGraphicsPrompt, normalizePlan, resolveSlots, with
 const YEAR = new Date().getFullYear();
 const RL = { US: "🦅 US", SG: "🦁 SG", AU: "🕷️ AU" };
 
-// NOTE: holiday dates are for 2026. Update this list each year.
+// NOTE: holiday dates cover 2026 and 2027. Update this list each year; lunar dates (Hari Raya, Vesak, Deepavali) are approximate for 2027.
 // SG dates follow the official MOM 2026 list.
 const STATIC_HOLIDAYS = {
   US: [
@@ -40,6 +40,23 @@ const STATIC_HOLIDAYS = {
     { id: "u14", name: "Thanksgiving", icon: "🦃", date: "2026-11-26" },
     { id: "u15", name: "Black Friday", icon: "🛍️", date: "2026-11-27" },
     { id: "u16", name: "Christmas Day", icon: "🎄", date: "2026-12-25" },
+    { id: "u1-27", name: "New Year's Day", icon: "🎆", date: "2027-01-01" },
+    { id: "u2-27", name: "Martin Luther King Day", icon: "✊", date: "2027-01-18" },
+    { id: "u4-27", name: "Valentine's Day", icon: "💝", date: "2027-02-14" },
+    { id: "u3-27", name: "Presidents' Day", icon: "🏛️", date: "2027-02-15" },
+    { id: "u4b-27", name: "Lenten Season", icon: "✝️", date: "2027-02-10 – 2027-03-25" },
+    { id: "u5-27", name: "Easter Sunday", icon: "🐣", date: "2027-03-28" },
+    { id: "u6-27", name: "Mother's Day", icon: "💐", date: "2027-05-09" },
+    { id: "u7-27", name: "Memorial Day", icon: "🎖️", date: "2027-05-31" },
+    { id: "u8-27", name: "Juneteenth", icon: "✊", date: "2027-06-19" },
+    { id: "u9-27", name: "Independence Day", icon: "🎇", date: "2027-07-04" },
+    { id: "u10-27", name: "Labor Day", icon: "👷", date: "2027-09-06" },
+    { id: "u11-27", name: "Columbus Day", icon: "🧭", date: "2027-10-11" },
+    { id: "u12-27", name: "Halloween", icon: "🎃", date: "2027-10-31" },
+    { id: "u13-27", name: "Veterans Day", icon: "🎖️", date: "2027-11-11" },
+    { id: "u14-27", name: "Thanksgiving", icon: "🦃", date: "2027-11-25" },
+    { id: "u15-27", name: "Black Friday", icon: "🛍️", date: "2027-11-26" },
+    { id: "u16-27", name: "Christmas Day", icon: "🎄", date: "2027-12-25" },
   ],
   SG: [
     { id: "s1", name: "New Year's Day", icon: "🎆", date: "2026-01-01" },
@@ -53,6 +70,17 @@ const STATIC_HOLIDAYS = {
     { id: "s9", name: "National Day", icon: "🎌", date: "2026-08-09" },
     { id: "s10", name: "Deepavali", icon: "🪔", date: "2026-11-08" },
     { id: "s11", name: "Christmas Day", icon: "🎄", date: "2026-12-25" },
+    { id: "s1-27", name: "New Year's Day", icon: "🎆", date: "2027-01-01" },
+    { id: "s2-27", name: "Chinese New Year", icon: "🧧", date: "2027-02-06" },
+    { id: "s3-27", name: "Chinese New Year Day 2", icon: "🧧", date: "2027-02-07" },
+    { id: "s5-27", name: "Hari Raya Puasa", icon: "🌙", date: "2027-03-10" },
+    { id: "s4-27", name: "Good Friday", icon: "✝️", date: "2027-03-26" },
+    { id: "s6-27", name: "Labour Day", icon: "👷", date: "2027-05-01" },
+    { id: "s8-27", name: "Hari Raya Haji", icon: "🌙", date: "2027-05-17" },
+    { id: "s7-27", name: "Vesak Day", icon: "☸️", date: "2027-05-20" },
+    { id: "s9-27", name: "National Day", icon: "🎌", date: "2027-08-09" },
+    { id: "s10-27", name: "Deepavali", icon: "🪔", date: "2027-10-29" },
+    { id: "s11-27", name: "Christmas Day", icon: "🎄", date: "2027-12-25" },
   ],
   AU: [
     { id: "a1", name: "New Year's Day", icon: "🎆", date: "2026-01-01" },
@@ -66,8 +94,34 @@ const STATIC_HOLIDAYS = {
     { id: "a9", name: "Melbourne Cup", icon: "🏇", date: "2026-11-03" },
     { id: "a10", name: "Christmas Day", icon: "🎄", date: "2026-12-25" },
     { id: "a11", name: "Boxing Day", icon: "🎁", date: "2026-12-26" },
+    { id: "a1-27", name: "New Year's Day", icon: "🎆", date: "2027-01-01" },
+    { id: "a2-27", name: "Australia Day", icon: "🇦🇺", date: "2027-01-26" },
+    { id: "a3-27", name: "Good Friday", icon: "✝️", date: "2027-03-26" },
+    { id: "a4-27", name: "Easter Saturday", icon: "🐣", date: "2027-03-27" },
+    { id: "a5-27", name: "Easter Sunday", icon: "🐣", date: "2027-03-28" },
+    { id: "a6-27", name: "Easter Monday", icon: "🐣", date: "2027-03-29" },
+    { id: "a7-27", name: "ANZAC Day", icon: "🌺", date: "2027-04-25" },
+    { id: "a8-27", name: "King's Birthday", icon: "👑", date: "2027-06-14" },
+    { id: "a9-27", name: "Melbourne Cup", icon: "🏇", date: "2027-11-02" },
+    { id: "a10-27", name: "Christmas Day", icon: "🎄", date: "2027-12-25" },
+    { id: "a11-27", name: "Boxing Day", icon: "🎁", date: "2027-12-26" },
   ],
 };
+
+// Events whose date (or date range) overlaps [today, last day of the month 3 months ahead].
+function eventsInWindow(list, now, months = 3) {
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const end = new Date(now.getFullYear(), now.getMonth() + months + 1, 0).getTime();
+  const iso = (str, last) => {
+    const m = (str || "").match(/\d{4}-\d{2}-\d{2}/g);
+    return m ? Date.parse(m[last ? m.length - 1 : 0]) : NaN;
+  };
+  return list
+    .map((ev) => ({ ev, from: iso(ev.date, false), to: iso(ev.date, true) }))
+    .filter((x) => x.from && x.to >= start && x.from <= end)
+    .sort((a, b) => a.from - b.from)
+    .map((x) => x.ev);
+}
 
 const KW_STOP = new Set("that with they their this from have your into than then them when while will what which were been also more most some only just like over such those these about would could should there where being because other their each make made much many very".split(" "));
 
@@ -145,7 +199,7 @@ function copyText(txt, setCp, key) {
   setTimeout(() => setCp(null), 2000);
 }
 
-function Tip({ text, children, block }) {
+function Tip({ text, children, block, fill }) {
   const [show, setShow] = useState(false);
   const [pos, setPos] = useState({ x: 0, y: 0 });
   const ref = useRef(null);
@@ -159,7 +213,7 @@ function Tip({ text, children, block }) {
   };
 
   return (
-    <span ref={ref} style={{ position: "relative", display: block ? "flex" : "inline-flex", width: block ? "100%" : undefined }} onMouseEnter={onEnter} onMouseLeave={() => setShow(false)}>
+    <span ref={ref} style={{ position: "relative", display: block || fill ? "flex" : "inline-flex", width: block ? "100%" : undefined, flex: fill ? 1 : undefined, minWidth: fill ? 0 : undefined }} onMouseEnter={onEnter} onMouseLeave={() => setShow(false)}>
       {children}
       {show && (
         <span
@@ -1796,9 +1850,15 @@ const activeVoice =
         {tab === 1 && view === "list" && (() => {
           const lbl = { fontSize: 12, color: t.ts, display: "block", marginBottom: 4 };
           const busy = loading || abLoading || customLoading;
+          const windowEvents = hydrated
+            ? (() => {
+                const inWin = eventsInWindow(events, new Date());
+                return selEvent && !inWin.some((e) => e.id === selEvent.id) ? [selEvent, ...inWin] : inWin;
+              })()
+            : [];
           const evDate = (d) => {
             const at = Date.parse((d || "").slice(0, 10));
-            return at ? new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : "";
+            return at ? new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", ...(new Date(at).getUTCFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}), timeZone: "UTC" }) : "";
           };
           const indSvc = (ind, setInd, svc, setSvc) => (
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 14 }}>
@@ -1842,13 +1902,13 @@ const activeVoice =
                     ["custom", "Custom topic", TOOLTIPS.custom],
                     ["abrakada", "Abrakada", TOOLTIPS.abrakada],
                   ].map(([k, l, tip]) => (
-                    <Tip key={k} text={tip}>
+                    <Tip key={k} fill text={tip}>
                       <button
                         onClick={() => {
                           setGenMode(k);
                           setTopics([]);
                         }}
-                        style={{ flex: 1, border: "none", borderRadius: 4, padding: "6px 10px", cursor: "pointer", fontSize: 12, whiteSpace: "nowrap", background: genMode === k ? t.cd : "transparent", color: genMode === k ? t.tx : t.ts, boxShadow: genMode === k ? "0 0 0 1px " + t.bd : "none" }}
+                        style={{ flex: 1, width: "100%", textAlign: "center", border: "none", borderRadius: 4, padding: "7px 10px", cursor: "pointer", fontSize: 13, whiteSpace: "nowrap", background: genMode === k ? t.cd : "transparent", color: genMode === k ? t.tx : t.ts, boxShadow: genMode === k ? "0 0 0 1px " + t.bd : "none" }}
                       >
                         {l}
                       </button>
@@ -1859,7 +1919,15 @@ const activeVoice =
                 {genMode === "event" && (
                   <>
                     <div style={{ marginBottom: 14 }}>
-                      <label style={lbl}>Event · {RL[region]}</label>
+                      <label style={lbl}>
+                        Events · {RL[region]}
+                        {hydrated && (() => {
+                          const a = new Date();
+                          const b = new Date(a.getFullYear(), a.getMonth() + 4, 0);
+                          const f = (d) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+                          return <span style={{ color: t.ts, fontWeight: 400 }}> · {f(a)} to {f(b)}</span>;
+                        })()}
+                      </label>
                       <select
                         value={selEvent ? selEvent.id : ""}
                         onChange={(e) => {
@@ -1868,8 +1936,8 @@ const activeVoice =
                         }}
                         style={inpS}
                       >
-                        <option value="">Pick an event…</option>
-                        {events.map((ev) => (
+                        <option value="">{hydrated && windowEvents.length === 0 ? "No events in the next 3 months" : "Pick an event…"}</option>
+                        {windowEvents.map((ev) => (
                           <option key={ev.id} value={ev.id}>
                             {ev.icon} {ev.name} · {evDate(ev.date)}
                           </option>
