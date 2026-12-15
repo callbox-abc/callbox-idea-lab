@@ -1,6 +1,7 @@
 "use client";
 
 import CallboxLogo from "./CallboxLogo";
+import IntroSplash from "./IntroSplash";
 import React, { useState, useMemo, useRef, useEffect } from "react";
 import { loadDrafts, saveDrafts, exportDrafts, parseImport, moveDraft, STATUSES } from "../lib/draftStore";
 import { callAI, scoutClaims, getFallbackClaims } from "../lib/ai";
@@ -1664,6 +1665,7 @@ const activeVoice =
   const shell = (body) => (
     <div className="il-shell" style={{ display: "flex", height: "100vh", background: t.bg, color: t.tx, fontFamily: 'var(--font-inter), Inter, system-ui, -apple-system, "Segoe UI", sans-serif', fontSize: 14, lineHeight: 1.5, letterSpacing: "-0.003em", WebkitFontSmoothing: "antialiased", MozOsxFontSmoothing: "grayscale", textRendering: "optimizeLegibility", fontFeatureSettings: '"cv11","ss01"' }}>
       <style>{"@keyframes ilIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}@keyframes ilPop{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}.il-page{animation:ilIn .3s cubic-bezier(.2,.7,.2,1) backwards}.il-stagger>*{animation:ilPop .42s cubic-bezier(.2,.7,.2,1) backwards}.il-stagger>*:nth-child(1){animation-delay:.04s}.il-stagger>*:nth-child(2){animation-delay:.09s}.il-stagger>*:nth-child(3){animation-delay:.14s}.il-stagger>*:nth-child(4){animation-delay:.19s}.il-stagger>*:nth-child(5){animation-delay:.24s}.il-stagger>*:nth-child(6){animation-delay:.29s}.il-stagger>*:nth-child(n+7){animation-delay:.33s}.il-shell button{transition:background-color .16s,border-color .16s,color .16s,opacity .16s,transform .12s,box-shadow .16s}.il-shell button:not(:disabled):active{transform:scale(.97)}.il-nav button,.il-pipe button{transition:background-color .16s,color .16s,padding-left .16s}@media (prefers-reduced-motion:reduce){.il-page,.il-stagger>*{animation:none!important}.il-shell button{transition:none!important}}.il-shell button,.il-shell input,.il-shell select,.il-shell textarea{font-family:inherit}.il-shell ::selection{background:rgba(122,128,255,.35)}.il-shell ::-webkit-scrollbar{width:10px;height:10px}.il-shell ::-webkit-scrollbar-thumb{background:rgba(128,132,150,.35);border-radius:8px;border:2px solid transparent;background-clip:content-box}.il-shell ::-webkit-scrollbar-thumb:hover{background:rgba(128,132,150,.6);background-clip:content-box;border:2px solid transparent}@media(max-width:760px){.il-shell{flex-direction:column}.il-side{width:auto!important;flex-direction:row!important;align-items:center;overflow-x:auto;padding:8px!important;border-right:none!important;border-bottom:1px solid rgba(128,128,128,.25)}.il-logo{padding:0 8px 0 0!important}.il-nav{flex-direction:row!important}.il-pipe{display:none!important}.il-foot{margin-top:0!important;border-top:none!important;padding-top:0!important;flex-direction:row!important;margin-left:auto}}"}</style>
+      <IntroSplash />
       {sidebar}
       <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
         {topBar}
