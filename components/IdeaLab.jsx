@@ -575,7 +575,7 @@ const activeVoice =
     fontWeight: 500,
   });
   // Heading styles: page titles get a soft gradient, section titles an indigo tint.
-  const gradTitle = { background: "linear-gradient(90deg, " + t.h1a + ", " + t.h1b + ")", WebkitBackgroundClip: "text", backgroundClip: "text", WebkitTextFillColor: "transparent", color: "transparent", letterSpacing: -0.3 };
+  const gradTitle = { backgroundImage: "linear-gradient(90deg, " + t.h1a + ", " + t.h1b + ")", WebkitBackgroundClip: "text", backgroundClip: "text", WebkitTextFillColor: "transparent", color: "transparent", letterSpacing: -0.3 };
   const secTitle = { color: t.hd, fontWeight: 650, fontSize: 14, letterSpacing: -0.1 };
   const inpS = { padding: "10px 12px", borderRadius: 8, border: "1px solid " + t.bd, background: t.ib, color: t.tx, fontSize: 13, outline: "none", boxSizing: "border-box", width: "100%" };
   const mx = { maxWidth: 1080, margin: "0 auto" };

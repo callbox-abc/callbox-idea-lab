@@ -19,7 +19,10 @@ export default function RootLayout({ children }) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: INTRO_HEAD_SCRIPT }} />
       </head>
-      <body style={{ margin: 0 }}>{children}</body>
+      {/* suppressHydrationWarning: browser extensions (e.g. Grammarly) stamp attributes on <body> before React hydrates. */}
+      <body style={{ margin: 0 }} suppressHydrationWarning>
+        {children}
+      </body>
     </html>
   );
 }
