@@ -14,6 +14,12 @@ import { MAX_FACTS, MAX_USER_FACTS, emptyFact, isIncompleteFact, approvedNumbers
 import { parseJSON } from "../lib/parseJSON";
 import { MAX_ATTEMPTS, validateArticle, repairPrompt, clampMeta, failureSummary, wordDistance, guardRegressions } from "../lib/postCheck";
 import { normalizeContent } from "../lib/normalizeContent";
+import { buildSuggestPrompt, cleanInstructions, REVAMP_TONES, REVAMP_LENGTHS, REVAMP_KEEP_TONE, REVAMP_INSTR_MAX } from "../lib/revamp";
+import { analyzeText, splitSections } from "../lib/revampCheck";
+import { runRevampPipeline } from "../lib/revampRun";
+import { readArticleFile } from "../lib/importFile";
+import { buildMetaPrompt, cleanMeta, mergeMeta, metaMissing, slugify, EMPTY_META } from "../lib/revampMeta";
+import { articleFromHtml } from "../lib/articleFromHtml";
 import { stripDashes } from "../lib/textClean";
 import { extractSections, buildGraphicsPrompt, normalizePlan, resolveSlots, withImagePlaceholders, altTextList, imageSheet, TOOL_LABEL, layoutFamily, LAYOUT_FAMILIES, slug } from "../lib/graphicsPlan";
 
@@ -512,6 +518,31 @@ export default function IdeaLab() {
   const [bpRewriting, setBpRewriting] = useState(false);
   const [bpRewriteResult, setBpRewriteResult] = useState("");
   const [bpRewriteDone, setBpRewriteDone] = useState(false);
+  // Revamp page: text under revision, undo history, instructions
+  const [rvKey, setRvKey] = useState("");
+  const [rvOrig, setRvOrig] = useState("");
+  const [rvText, setRvText] = useState("");
+  const [rvHist, setRvHist] = useState([]);
+  const [rvInstr, setRvInstr] = useState("");
+  const [rvTone, setRvTone] = useState(REVAMP_KEEP_TONE);
+  const [rvLen, setRvLen] = useState("same");
+  const [rvBusy, setRvBusy] = useState(false);
+  const [rvSaved, setRvSaved] = useState(null);
+  const [rvCopied, setRvCopied] = useState(false);
+  const [rvScopeOn, setRvScopeOn] = useState(false); // revamp only the chosen sections
+  const [rvScope, setRvScope] = useState([]);
+  const [rvInfo, setRvInfo] = useState(null); // result of the last revamp: checks, changed sections
+  const [rvAiHints, setRvAiHints] = useState([]);
+  const [rvHintBusy, setRvHintBusy] = useState(false);
+  const [rvUrl, setRvUrl] = useState("");
+  const [rvMeta, setRvMeta] = useState(EMPTY_META); // page details that travel with the text
+  const [rvMetaBusy, setRvMetaBusy] = useState(false);
+  const [rvDocNotes, setRvDocNotes] = useState([]); // reviewer comments found in an uploaded Word file
+  const [rvFileBusy, setRvFileBusy] = useState(false);
+  const [rvDrag, setRvDrag] = useState(false);
+  const rvFileRef = useRef(null);
+  const [rvFetching, setRvFetching] = useState(false);
+  const [rvSource, setRvSource] = useState(null); // { title, host, url } when the text came from a link
   const [bpSelTitle, setBpSelTitle] = useState(null);
   const [aiError, setAiError] = useState("");
   const [hydrated, setHydrated] = useState(false);
@@ -878,6 +909,217 @@ const activeVoice =
     }
   };
 
+  const pickRevamp = (title) => {
+    const item = bucket.find((b) => b.title === title);
+    setRvKey(title);
+    setRvSource(null);
+    setRvInfo(null);
+    setRvScope([]);
+    setRvAiHints([]);
+    setRvDocNotes([]);
+    setRvMeta({ meta_title: (item && item.meta_title) || "", meta_description: (item && item.meta_description) || "", primaryKeyword: (item && (item.primaryKeyword || item.primary_keyword)) || "", slug: (item && item.slug) || "", excerpt: (item && item.excerpt) || "", h1: (item && item.h1) || "", h2: (item && item.h2) || "", heroDescription: (item && item.heroDescription) || "" });
+    setRvOrig(item ? item.content || "" : "");
+    setRvText(item ? item.content || "" : "");
+    setRvHist([]);
+    setRvSaved(null);
+  };
+  const importRevampUrl = async () => {
+    const url = rvUrl.trim();
+    if (!url || rvFetching) return;
+    setAiError("");
+    setRvFetching(true);
+    try {
+      const res = await fetch("/api/fetch-article", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Couldn't import that page (" + res.status + ").");
+      setRvKey("__url");
+      setRvInfo(null);
+      setRvScope([]);
+      setRvAiHints([]);
+      setRvDocNotes([]);
+      const hero = data.hero && data.hero.eyebrow ? data.hero : null; // pill + headline + line, as in the content sheet
+      let path = "";
+      try {
+        path = new URL(url).pathname;
+      } catch {
+        path = "";
+      }
+      setRvMeta({ ...EMPTY_META, slug: path.length > 1 ? path : "", meta_title: data.pageTitle || "", meta_description: data.description || "", ...(hero ? { h1: hero.eyebrow, h2: hero.headline, heroDescription: hero.description || "" } : {}) });
+      setRvSource({ title: data.title || data.host, host: data.host, url });
+      setRvOrig(data.text);
+      setRvText(data.text);
+      setRvHist([]);
+      setRvSaved(null);
+    } catch (e) {
+      fail(e);
+    } finally {
+      setRvFetching(false);
+    }
+  };
+  const importRevampFile = async (file) => {
+    if (!file || rvFileBusy) return;
+    setAiError("");
+    setRvFileBusy(true);
+    try {
+      const r = await readArticleFile(file);
+      setRvKey("__url");
+      setRvInfo(null);
+      setRvScope([]);
+      setRvAiHints([]);
+      setRvMeta({ ...EMPTY_META, ...(r.meta || {}) });
+      setRvDocNotes(r.comments || []);
+      setRvSource({ title: r.title, host: file.name, url: "" });
+      setRvOrig(r.text);
+      setRvText(r.text);
+      setRvHist([]);
+      setRvSaved(null);
+    } catch (e) {
+      fail(e);
+    } finally {
+      setRvFileBusy(false);
+    }
+  };
+  // Text copied from Word keeps its headings and lists as HTML on the clipboard; turn that into markdown.
+  const onRevampPaste = (e) => {
+    const html = e.clipboardData && e.clipboardData.getData("text/html");
+    if (!html || !/<(h[1-6]|li|table)\b/i.test(html)) return;
+    const r = articleFromHtml(html);
+    if (!r.text.trim()) return;
+    e.preventDefault();
+    const next = (rvText ? rvText.trimEnd() + "\n\n" : "") + r.text;
+    setRvText(next);
+    setRvOrig(next);
+    setRvHist([]);
+  };
+  const revampTitle = () => (rvSource && rvSource.title) || rvKey || "Article";
+  // Ask the AI for page details and fill the empty fields (all of them when overwrite is true).
+  const generateRvMeta = async (overwrite = false, base = rvMeta) => {
+    const fresh = cleanMeta(parseJSON(await callAI(buildMetaPrompt(revampTitle(), rvText), 1000, true)), revampTitle());
+    const merged = mergeMeta(base, fresh, overwrite);
+    setRvMeta(merged);
+    return merged;
+  };
+  // Saving never loses the page details: anything still empty is generated first.
+  const ensureRvMeta = async () => {
+    if (!metaMissing(rvMeta).length && rvMeta.slug) return rvMeta;
+    setRvMetaBusy(true);
+    try {
+      return await generateRvMeta(false);
+    } catch (e) {
+      setDraftNotice("Saved, but the meta title, description or keyword could not be generated. Revamp or save again to retry.");
+      return { ...rvMeta, slug: rvMeta.slug || slugify(revampTitle()) };
+    } finally {
+      setRvMetaBusy(false);
+    }
+  };
+  const saveRevampAsNew = async () => {
+    if (!rvSource || !rvText.trim()) return;
+    const meta = await ensureRvMeta();
+    let title = (rvSource.title || "Imported article").slice(0, 140);
+    if (bucket.some((b) => b.title === title)) title += " (revamped)";
+    let n = 2;
+    while (bucket.some((b) => b.title === title)) title = title.replace(/ \(revamped( \d+)?\)$/, "") + " (revamped " + n++ + ")";
+    const nowIso = new Date().toISOString();
+    const draft = { title, content: rvText, blogType: "article", service: "", event: "", slug: meta.slug || slugify(title), meta_title: meta.meta_title, meta_description: meta.meta_description, primaryKeyword: meta.primaryKeyword, ...(meta.excerpt ? { excerpt: meta.excerpt } : {}), ...(meta.h2 ? { h1: meta.h1, h2: meta.h2, ...(meta.heroDescription ? { heroDescription: meta.heroDescription } : {}) } : {}), graphics: null, savedAt: nowIso, editedAt: nowIso, status: "Draft", region, industry: "Any" };
+    setBucket((p) => [...p, draft]);
+    setRvSaved({ title, created: true, source: rvSource, orig: rvOrig });
+    setRvKey(title);
+    setRvSource(null);
+    setRvInfo(null);
+    setRvOrig(rvText);
+    setRvHist([]);
+  };
+  const runRevamp = async () => {
+    if (!rvText.trim() || rvBusy) return;
+    setAiError("");
+    setRvBusy(true);
+    try {
+      const sections = splitSections(rvText).length;
+      const scope = rvScopeOn ? rvScope.filter((i) => i < sections) : null;
+      if (rvScopeOn && !scope.length) throw new Error("Tick at least one section to revamp, or switch back to the whole article.");
+      const r = await runRevampPipeline({
+        text: rvText,
+        instr: cleanInstructions(rvInstr),
+        tone: rvTone,
+        length: rvLen,
+        scope,
+        call: async (prompt) => normalizeContent(await callAI(prompt, 8192)),
+      });
+      if (!r.text.trim()) throw new Error("The revamp came back empty. Please try again.");
+      setRvHist((h) => [...h, rvText]);
+      setRvText(r.text);
+      setRvInfo(r);
+      if (splitSections(r.text).length !== sections) setRvScope([]);
+    } catch (e) {
+      fail(e);
+    } finally {
+      setRvBusy(false);
+    }
+  };
+  const addRvIdea = (instruction) => setRvInstr((cur) => (cur.includes(instruction) ? cur : (cur.trim() ? cur.trim() + "\n" : "") + instruction).slice(0, REVAMP_INSTR_MAX));
+  const suggestRevamp = async () => {
+    if (!rvText.trim() || rvHintBusy) return;
+    setAiError("");
+    setRvHintBusy(true);
+    try {
+      const list = parseJSON(await callAI(buildSuggestPrompt(rvText), 1500, true));
+      const ok = (Array.isArray(list) ? list : []).filter((x) => x && typeof x.label === "string" && typeof x.instruction === "string").slice(0, 5).map((x) => ({ label: x.label.slice(0, 40), instruction: x.instruction.slice(0, 220) }));
+      if (!ok.length) throw new Error("No suggestions this time. Please try again.");
+      setRvAiHints(ok);
+    } catch (e) {
+      fail(e);
+    } finally {
+      setRvHintBusy(false);
+    }
+  };
+  const undoRevamp = () => {
+    if (!rvHist.length) return;
+    setRvText(rvHist[rvHist.length - 1]);
+    setRvHist((h) => h.slice(0, -1));
+    setRvInfo(null);
+  };
+  const resetRevamp = () => {
+    setRvText(rvOrig);
+    setRvHist([]);
+    setRvInfo(null);
+  };
+  const saveRevamp = async () => {
+    const item = bucket.find((b) => b.title === rvKey);
+    if (!item || !rvText.trim()) return;
+    const meta = await ensureRvMeta();
+    const nowIso = new Date().toISOString();
+    const updated = { ...item, content: rvText, meta_title: meta.meta_title, meta_description: meta.meta_description, primaryKeyword: meta.primaryKeyword, slug: item.slug || meta.slug, ...(meta.excerpt ? { excerpt: meta.excerpt } : {}), ...(meta.h2 ? { h1: meta.h1, h2: meta.h2, ...(meta.heroDescription ? { heroDescription: meta.heroDescription } : {}) } : {}), savedAt: nowIso, editedAt: nowIso };
+    setRvSaved({ title: item.title, content: item.content, meta: { meta_title: item.meta_title, meta_description: item.meta_description, primaryKeyword: item.primaryKeyword, slug: item.slug, excerpt: item.excerpt, h1: item.h1, h2: item.h2, heroDescription: item.heroDescription } });
+    updateBucket(updated);
+    if (selTopic?.title === item.title) setSelTopic(updated);
+    setRvOrig(rvText);
+    setRvHist([]);
+  };
+  const undoSaveRevamp = () => {
+    if (!rvSaved) return;
+    if (rvSaved.created) {
+      setBucket((p) => p.filter((b) => b.title !== rvSaved.title));
+      setRvKey("__url");
+      setRvSource(rvSaved.source);
+      setRvOrig(rvSaved.orig);
+      setRvText(rvText);
+      setRvHist(rvSaved.orig !== rvText ? [rvSaved.orig] : []);
+      setRvSaved(null);
+      return;
+    }
+    const item = bucket.find((b) => b.title === rvSaved.title);
+    if (item) {
+      const nowIso = new Date().toISOString();
+      const restored = { ...item, ...(rvSaved.meta || {}), content: rvSaved.content, savedAt: nowIso, editedAt: nowIso };
+      updateBucket(restored);
+      if (selTopic?.title === item.title) setSelTopic(restored);
+    }
+    setRvOrig(rvSaved.content);
+    setRvText(rvSaved.content);
+    setRvHist([]);
+    setRvSaved(null);
+  };
+
   const applyBpRewrite = (item) => {
     if (!bpRewriteResult) return;
     const nowIso = new Date().toISOString();
@@ -926,9 +1168,11 @@ const activeVoice =
   // Placeholders are added to the exported copy only when the checkbox is on; otherwise the content is untouched.
   const exportContent = (tp) => (includeImgPh && Array.isArray(tp.graphics) && tp.graphics.length ? withImagePlaceholders(tp.content || "", tp.graphics) : tp.content || "");
 
+  // A revamp saved next to the original gets a " (revamped)" suffix in the list; documents should not show it.
+  const docTitle = (tp) => String((tp && tp.title) || "").replace(/ \(revamped( \d+)?\)$/, "");
   const metaTableHtml = (tp) => {
     if (!tp) return "";
-    const title = escHtml(stripDashes(tp.title || ""));
+    const title = escHtml(stripDashes(docTitle(tp)));
     const slg = escHtml(tp.slug || slug(tp.primaryKeyword || tp.primary_keyword || tp.title || "article"));
     const mTitle = escHtml(stripDashes(tp.meta_title || ""));
     const mDesc = escHtml(stripDashes(tp.meta_description || ""));
@@ -952,11 +1196,14 @@ const activeVoice =
 
     return (
       "<table border='1' cellpadding='6' cellspacing='0' style='border-collapse:collapse;width:100%;margin:14px 0;font-family:Arial,sans-serif;font-size:11pt'>\n" +
-      "  <tr><td style='width:24%;background:#f3f3f3'><b>H1</b></td><td>" + title + "</td></tr>\n" +
+      "  <tr><td style='width:24%;background:#f3f3f3'><b>H1</b></td><td>" + (tp.h2 && tp.h1 ? escHtml(stripDashes(tp.h1)) : title) + "</td></tr>\n" +
+      (tp.h2 ? "  <tr><td style='background:#f3f3f3'><b>H2</b></td><td>" + escHtml(stripDashes(tp.h2)) + "</td></tr>\n" : "") +
+      (tp.h2 && tp.heroDescription ? "  <tr><td style='background:#f3f3f3'><b>Description</b></td><td>" + escHtml(stripDashes(tp.heroDescription)) + "</td></tr>\n" : "") +
       "  <tr><td style='background:#f3f3f3'><b>Slug</b></td><td>" + slg + "</td></tr>\n" +
       "  <tr><td style='background:#f3f3f3'><b>Meta Title</b></td><td>" + mTitle + "</td></tr>\n" +
       "  <tr><td style='background:#f3f3f3'><b>Meta Description</b></td><td>" + mDesc + "</td></tr>\n" +
       "  <tr><td style='background:#f3f3f3'><b>Primary Keyword</b></td><td>" + pKw + "</td></tr>\n" +
+      (tp.excerpt ? "  <tr><td style='background:#f3f3f3'><b>Excerpt</b></td><td>" + escHtml(stripDashes(tp.excerpt)) + "</td></tr>\n" : "") +
       "  <tr><td style='background:#f3f3f3'><b>Featured Graphic Layout</b></td><td>" + featLayout + "</td></tr>\n" +
       "  <tr><td style='background:#f3f3f3'><b>Inline Graphic Layouts</b></td><td>" + escHtml(inlineLayouts) + "</td></tr>\n" +
       "</table>\n"
@@ -972,13 +1219,13 @@ const activeVoice =
       [
         "\ufeff",
         "<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word'>" +
-        "<head><meta charset='utf-8'><title>" + escHtml(tp.title || "") + "</title>" +
+        "<head><meta charset='utf-8'><title>" + escHtml(docTitle(tp)) + "</title>" +
         "<style>body{font-family:Arial,sans-serif;line-height:1.7;max-width:720px;margin:40px auto}" +
         "table{border-collapse:collapse;width:100%;margin:14px 0}td,th{border:1px solid #bbb;padding:6px 10px;vertical-align:top;text-align:left}th{background:#f3f3f3}" +
         "h1{font-size:24pt}h2{font-size:17pt}h3{font-size:13pt}blockquote{background:#f3f3f3;border-left:4px solid #231F20;margin:16px 0;padding:12px 18px}</style>" +
         "</head><body>" +
         metaTable +
-        "<h1>" + escHtml(tp.title || "") + "</h1>" +
+        (tp.h2 ? "" : "<h1>" + escHtml(docTitle(tp)) + "</h1>") +
         h +
         "</body></html>",
       ],
@@ -997,7 +1244,7 @@ const activeVoice =
   const cpHtml = async (tp) => {
     const slg = tp.slug || slug(tp.primaryKeyword || tp.primary_keyword || tp.title || "article");
     const metaTable = metaTableHtml({ ...tp, slug: slg });
-    const html = metaTable + "<h1>" + escHtml(tp.title || "") + "</h1>\n" + blocksToHtml(exportContent(tp));
+    const html = metaTable + (tp.h2 ? "" : "<h1>" + escHtml(docTitle(tp)) + "</h1>\n") + blocksToHtml(exportContent(tp));
     try {
       if (!navigator.clipboard || typeof navigator.clipboard.write !== "function" || typeof ClipboardItem === "undefined") throw new Error("unsupported");
       await navigator.clipboard.write([
@@ -1016,7 +1263,7 @@ const activeVoice =
   const cpAll = (tp) => {
     const slg = tp.slug || slug(tp.primaryKeyword || tp.primary_keyword || tp.title || "article");
     const fam = layoutFamily(tp.title, slg, tp.blogType);
-    let x = (tp.title || "").toUpperCase() + "\n" + "=".repeat(40) + "\n\n";
+    let x = docTitle(tp).toUpperCase() + "\n" + "=".repeat(40) + "\n\n";
     x += "Slug: " + slg + "\n";
     if (tp.meta_title) x += "Meta title: " + tp.meta_title + "\n";
     if (tp.meta_description) x += "Meta: " + tp.meta_description + "\n";
@@ -1136,7 +1383,7 @@ const activeVoice =
     const touched = bucket.filter((b) => ["Draft", "Review"].includes(stOf(b)) && stampOf(b) >= weekAgo).length;
     const recent = [...bucket].sort((a, b) => stampOf(b) - stampOf(a)).slice(0, 10);
     const upcoming = now
-      ? events
+      ? eventsInWindow(events, now)
           .map((ev) => ({ ev, at: Date.parse((ev.date || "").slice(0, 10)) }))
           .filter((x) => x.at && x.at >= new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime())
           .sort((a, b) => a.at - b.at)
@@ -1202,7 +1449,7 @@ const activeVoice =
               <b style={secTitle}>Upcoming events</b>
               <span style={{ color: t.ts }}>{RL[region]}</span>
             </div>
-            {hydrated && upcoming.length === 0 && <div style={{ padding: "24px 16px", color: t.ts, borderTop: "1px solid " + t.bd }}>No upcoming events in the list. Update STATIC_HOLIDAYS for the new year.</div>}
+            {hydrated && upcoming.length === 0 && <div style={{ padding: "24px 16px", color: t.ts, borderTop: "1px solid " + t.bd }}>No events in the next 3 months for this region.</div>}
             {upcoming.map(({ ev, at }) => {
               const d = new Date(at);
               const days = Math.round((at - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86400000);
@@ -1532,6 +1779,7 @@ const activeVoice =
     ["Generate", 1, TOOLTIPS.generate],
     ["Drafts", 2, TOOLTIPS.blogpacked],
     ["Char counter", 3, TOOLTIPS.counter],
+    ["Revamp", 4, "Revise an article with your own instructions, with undo"],
   ];
   const draftCount = bucket.length;
   const navBtn = (on) => ({
@@ -1618,7 +1866,7 @@ const activeVoice =
     </aside>
   );
 
-  const PAGE_TITLES = ["Home", "Generate", "Drafts", "Char counter"];
+  const PAGE_TITLES = ["Home", "Generate", "Drafts", "Char counter", "Revamp"];
   const topBar = (
     <div style={{ height: 48, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 20px", borderBottom: "1px solid " + t.bd, background: t.bg, gap: 8 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
@@ -1853,7 +2101,7 @@ const activeVoice =
 
   // ---------- Main view ----------
   return shell(
-      <div style={{ ...mx, ...(tab === 0 || tab === 1 || tab === 3 || (tab === 2 && dView !== "list") ? { maxWidth: "none", padding: "20px 28px" } : { padding: 18 }) }}>
+      <div style={{ ...mx, ...(tab === 0 || tab === 1 || tab === 3 || tab === 4 || tab === 2 ? { maxWidth: "none", padding: "20px 28px" } : { padding: 18 }) }}>
         {tab === 0 && homeView}
 
         {tab === 1 && view === "list" && (() => {
@@ -1903,8 +2151,13 @@ const activeVoice =
           const emptyMsg =
             genMode === "event" ? ["📅", "Pick an event, then generate topic ideas"] : genMode === "custom" ? ["✍️", "Fill in the title and primary keyword, then generate the full article"] : ["✨", "Press Abrakada! for trend-inspired topic ideas"];
           return (
-            <div style={{ display: "flex", gap: 24, alignItems: "flex-start", flexWrap: "wrap" }}>
-              <div style={{ ...card, flex: "0 0 400px", maxWidth: "100%", padding: 20, boxSizing: "border-box", position: "sticky", top: 0 }}>
+            <div>
+              <div style={{ marginBottom: 16 }}>
+                <b style={{ fontSize: 24, ...gradTitle }}>Generate</b>
+                <span style={{ color: t.ts, marginLeft: 10 }}>Turn an event, a topic or a trend into a full article</span>
+              </div>
+            <div style={{ display: "flex", gap: 24, alignItems: "stretch", flexWrap: "wrap" }}>
+              <div style={{ ...card, flex: "0 0 400px", maxWidth: "100%", padding: 20, boxSizing: "border-box", position: "sticky", top: 0, alignSelf: "flex-start" }}>
                 <div style={{ display: "flex", background: t.ib, border: "1px solid " + t.bd, borderRadius: 6, padding: 2, marginBottom: 16 }}>
                   {[
                     ["event", "Event-based", TOOLTIPS.eventbased],
@@ -1983,7 +2236,7 @@ const activeVoice =
                     <div style={{ marginBottom: 12 }}>{btSel}</div>
                     <div style={{ marginBottom: 12 }}>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 6, flexWrap: "wrap" }}>
-                        <label htmlFor="custom-facts" style={{ ...lbl, marginBottom: 0 }}>
+                        <label htmlFor="custom-facts" style={{ ...lbl, marginBottom: 0, fontSize: 13, fontWeight: 650, color: t.hd }}>
                           Facts and sources to use (optional)
                         </label>
                         <button
@@ -2051,7 +2304,7 @@ const activeVoice =
                 {(loading || abLoading) && <Loader />}
 
                 {!loading && !abLoading && topics.length === 0 && (
-                  <div style={{ minHeight: "calc(100vh - 150px)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 50, borderRadius: 12, border: "2px dashed " + t.bd, background: t.sf, textAlign: "center", color: t.ts, boxSizing: "border-box" }}>
+                  <div style={{ minHeight: 440, height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 50, borderRadius: 12, border: "2px dashed " + t.bd, background: t.sf, textAlign: "center", color: t.ts, boxSizing: "border-box" }}>
                     <div style={{ fontSize: 44, marginBottom: 14 }}>{emptyMsg[0]}</div>
                     <div style={{ fontSize: 17, fontWeight: 650, color: t.hd, maxWidth: 420 }}>{emptyMsg[1]}</div>
                   </div>
@@ -2109,6 +2362,7 @@ const activeVoice =
                 )}
               </div>
             </div>
+            </div>
           );
         })()}
 
@@ -2118,7 +2372,7 @@ const activeVoice =
               <b style={{ fontSize: 24, ...gradTitle }}>Drafts · {bucket.length}</b>
               <div style={{ display: "flex", background: t.ib, border: "1px solid " + t.bd, borderRadius: 6, padding: 2 }}>
                 {[["table", "Table"], ["board", "Board"], ["list", "List + rewrite"]].map(([k, l]) => (
-                  <button key={k} onClick={() => setDView(k)} style={{ border: "none", borderRadius: 4, padding: "5px 12px", cursor: "pointer", fontSize: 12, background: dView === k ? t.cd : "transparent", color: dView === k ? t.tx : t.ts, boxShadow: dView === k ? "0 0 0 1px " + t.bd : "none" }}>
+                  <button key={k} onClick={() => setDView(k)} style={{ border: "none", borderRadius: 4, padding: "7px 14px", cursor: "pointer", fontSize: 13, background: dView === k ? t.cd : "transparent", color: dView === k ? t.tx : t.ts, boxShadow: dView === k ? "0 0 0 1px " + t.bd : "none" }}>
                     {l}
                   </button>
                 ))}
@@ -2127,6 +2381,7 @@ const activeVoice =
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginBottom: 14 }}>
               <span style={{ fontSize: 12, color: t.ts, marginRight: "auto" }}>
                 Saved in this browser only · {bucket.length} {bucket.length === 1 ? "draft" : "drafts"}
+                {dView === "list" && bucket.some((b) => !b.content) && " · " + bucket.filter((b) => !b.content).length + " without an article (hidden here)"}
                 {draftNotice && <b style={{ marginLeft: 10, color: t.sT }}>{draftNotice}</b>}
               </span>
               <Tip text="Download all saved articles as a JSON backup">
@@ -2167,7 +2422,7 @@ const activeVoice =
                           <div>
                             <div style={{ fontSize: 15, fontWeight: 600 }}>{it.title}</div>
                             <div style={{ fontSize: 12, color: t.ts, marginTop: 3 }}>
-                              {it.service} · {it.content.length} chars
+                              {it.service} · {wc(it.content).toLocaleString()} words
                               {savedLabel(it.savedAt)}
                             </div>
                           </div>
@@ -2191,7 +2446,7 @@ const activeVoice =
                                 }}
                                 style={{ ...btnS(false), fontSize: 11, padding: "4px 10px" }}
                               >
-                                ⬇
+                                ↓ DOC
                               </button>
                             </Tip>
                             <Tip text="Remove from bucket">
@@ -2202,7 +2457,7 @@ const activeVoice =
                                 }}
                                 style={{ ...btnS(false), fontSize: 11, padding: "4px 10px", color: t.er }}
                               >
-                                ✕
+                                Remove
                               </button>
                             </Tip>
                             <span style={{ fontSize: 12, color: t.ts }}>{isSel ? "▲" : "▼"}</span>
@@ -2357,6 +2612,310 @@ const activeVoice =
           </div>
         )}
 
+        {tab === 4 && (() => {
+          const lbl = { fontSize: 13, fontWeight: 650, color: t.hd, display: "block", marginBottom: 6 };
+          const withText = bucket.filter((b) => b.content);
+          const pasteMode = rvKey === "__paste";
+          const ideas = [...rvDocNotes.map((c) => ({ label: "Word comment: " + (c.length > 34 ? c.slice(0, 34) + "..." : c), instruction: c.charAt(0).toUpperCase() + c.slice(1) + (/[.!?]$/.test(c) ? "" : ".") })), ...analyzeText(rvText)];
+          const secList = splitSections(rvText);
+          const before = rvHist.length ? rvHist[rvHist.length - 1] : "";
+          const paneStyle = { ...card, padding: 0, display: "flex", flexDirection: "column", minWidth: 0, overflow: "hidden" };
+          const paneHead = (title, text, extra) => (
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "12px 16px", borderBottom: "1px solid " + t.bd }}>
+              <b style={secTitle}>{title}</b>
+              <span style={{ fontSize: 12, color: t.ts }}>
+                {wc(text).toLocaleString()} words · {text.length.toLocaleString()} chars{extra}
+              </span>
+            </div>
+          );
+          const paneBody = { padding: "14px 16px", whiteSpace: "pre-wrap", wordBreak: "break-word", fontSize: 13.5, lineHeight: 1.65, overflowY: "auto", maxHeight: "calc(100vh - 300px)", minHeight: 320, color: t.tx };
+          return (
+            <div>
+              <div style={{ marginBottom: 16 }}>
+                <b style={{ fontSize: 24, ...gradTitle }}>Revamp</b>
+                <span style={{ color: t.ts, marginLeft: 10 }}>Tell the AI how to revise an article. Don&apos;t like it? Undo.</span>
+              </div>
+              <div style={{ display: "flex", gap: 24, alignItems: "stretch", flexWrap: "wrap" }}>
+                <div style={{ ...card, flex: "0 0 400px", maxWidth: "100%", padding: 20, boxSizing: "border-box", alignSelf: "flex-start" }}>
+                  <div style={{ marginBottom: 14 }}>
+                    <label style={lbl}>Article to revamp</label>
+                    <select value={rvKey} onChange={(e) => (e.target.value === "__paste" ? (setRvKey("__paste"), setRvSource(null), setRvInfo(null), setRvScope([]), setRvAiHints([]), setRvMeta(EMPTY_META), setRvDocNotes([]), setRvOrig(""), setRvText(""), setRvHist([]), setRvSaved(null)) : e.target.value === "__url" ? null : pickRevamp(e.target.value))} style={inpS}>
+                      <option value="">Pick a draft...</option>
+                      {withText.map((b) => (
+                        <option key={b.title} value={b.title}>
+                          {b.title}
+                        </option>
+                      ))}
+                      <option value="__paste">Paste my own text</option>
+                      {rvSource && <option value="__url">{rvSource.url ? "Imported: " : "File: "}{rvSource.host}</option>}
+                    </select>
+                  </div>
+                  <div style={{ marginBottom: 14 }}>
+                    <label htmlFor="rv-url" style={lbl}>
+                      Import a published article
+                    </label>
+                    <div style={{ display: "flex", gap: 8 }}>
+                      <input
+                        id="rv-url"
+                        type="url"
+                        value={rvUrl}
+                        onChange={(e) => setRvUrl(e.target.value)}
+                        onKeyDown={(e) => e.key === "Enter" && importRevampUrl()}
+                        placeholder="https://www.callboxinc.com/blog/..."
+                        style={{ ...inpS, flex: 1, minWidth: 0 }}
+                      />
+                      <button onClick={importRevampUrl} disabled={rvFetching || !rvUrl.trim()} style={{ ...btnS(false), flexShrink: 0, opacity: rvFetching || !rvUrl.trim() ? 0.5 : 1, cursor: rvFetching || !rvUrl.trim() ? "default" : "pointer" }}>
+                        {rvFetching ? "Importing..." : "Import"}
+                      </button>
+                    </div>
+                    {rvSource && (
+                      <div style={{ fontSize: 11, color: t.ts, marginTop: 6 }}>
+                        {rvSource.url ? "Imported from " : "Loaded from "}{rvSource.host}: {rvSource.title}
+                      </div>
+                    )}
+                  </div>
+                  {pasteMode && (
+                    <div style={{ marginBottom: 14 }}>
+                      <label style={lbl}>Your text</label>
+                      <textarea
+                        value={rvText}
+                        onChange={(e) => {
+                          setRvText(e.target.value);
+                          setRvOrig(e.target.value);
+                          setRvHist([]);
+                        }}
+                        rows={6}
+                        onPaste={onRevampPaste}
+                        placeholder="Paste the article here..."
+                        style={{ ...inpS, resize: "vertical", fontFamily: "inherit", lineHeight: 1.5 }}
+                      />
+                    </div>
+                  )}
+                  <div style={{ marginBottom: 14 }}>
+                    <label style={lbl}>Upload a Word document</label>
+                    <div
+                      onClick={() => rvFileRef.current && rvFileRef.current.click()}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setRvDrag(true);
+                      }}
+                      onDragLeave={() => setRvDrag(false)}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setRvDrag(false);
+                        importRevampFile(e.dataTransfer.files && e.dataTransfer.files[0]);
+                      }}
+                      style={{ border: "1.5px dashed " + (rvDrag ? t.ac : t.bd), background: rvDrag ? t.sf : t.ib, borderRadius: 8, padding: "14px 12px", textAlign: "center", cursor: "pointer", fontSize: 12.5, color: t.ts }}
+                    >
+                      {rvFileBusy ? "Reading..." : "Drop a .docx here, or click to choose a file"}
+                      <div style={{ fontSize: 11, marginTop: 3 }}>Also works with .doc exports from this app, .html and .txt. Read in your browser, not uploaded.</div>
+                    </div>
+                    <input
+                      ref={rvFileRef}
+                      type="file"
+                      accept=".docx,.doc,.html,.htm,.txt,.md"
+                      style={{ display: "none" }}
+                      onChange={(e) => {
+                        const f = e.target.files && e.target.files[0];
+                        e.target.value = "";
+                        importRevampFile(f);
+                      }}
+                    />
+                  </div>
+                  <div style={{ marginBottom: 14 }}>
+                    <label htmlFor="rv-instr" style={lbl}>
+                      Instructions
+                    </label>
+                    <textarea
+                      id="rv-instr"
+                      value={rvInstr}
+                      onChange={(e) => setRvInstr(e.target.value.slice(0, REVAMP_INSTR_MAX))}
+                      rows={6}
+                      placeholder={"e.g. Open with a short story, make the tone friendlier, add a stronger call to action, simplify the intro, turn section 3 into a list..."}
+                      style={{ ...inpS, resize: "vertical", fontFamily: "inherit", lineHeight: 1.5 }}
+                    />
+                    <div style={{ fontSize: 11, color: t.ts, marginTop: 4 }}>
+                      {rvInstr.length}/{REVAMP_INSTR_MAX} · Leave empty to just polish the writing. Numbers and claims are kept as they are.
+                    </div>
+                  </div>
+                  {rvText.trim() && (
+                    <div style={{ marginBottom: 14 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6, gap: 8 }}>
+                        <span style={{ fontSize: 12, fontWeight: 600, color: t.tt }}>{ideas.length || rvAiHints.length ? "Ideas for this article (click to add)" : "Ideas"}</span>
+                        <button onClick={suggestRevamp} disabled={rvHintBusy} style={{ ...btnS(false), fontSize: 11, padding: "3px 9px", opacity: rvHintBusy ? 0.5 : 1 }}>
+                          {rvHintBusy ? "Reading..." : "✨ Ask AI for more"}
+                        </button>
+                      </div>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                        {[...ideas, ...rvAiHints].map((h, i) => {
+                          const used = rvInstr.includes(h.instruction);
+                          return (
+                            <button key={h.label + i} title={h.instruction} onClick={() => addRvIdea(h.instruction)} style={{ border: "1px solid " + (used ? t.ac : t.bd), background: t.ib, color: used ? t.ac : t.tx, borderRadius: 999, padding: "4px 11px", fontSize: 12, cursor: "pointer" }}>
+                              {used ? "✓ " : "+ "}
+                              {h.label}
+                            </button>
+                          );
+                        })}
+                        {!ideas.length && !rvAiHints.length && <span style={{ fontSize: 12, color: t.ts }}>No obvious problems found. Ask the AI for ideas, or write your own instructions.</span>}
+                      </div>
+                    </div>
+                  )}
+                  {rvText.trim() && secList.length > 1 && (
+                    <div style={{ marginBottom: 14 }}>
+                      <span style={{ fontSize: 12, fontWeight: 600, color: t.tt, display: "block", marginBottom: 6 }}>Apply to</span>
+                      <div style={{ display: "flex", background: t.ib, border: "1px solid " + t.bd, borderRadius: 6, padding: 2 }}>
+                        {[[false, "Whole article"], [true, "Chosen sections"]].map(([v, l]) => (
+                          <button key={l} onClick={() => setRvScopeOn(v)} style={{ flex: 1, border: "none", borderRadius: 4, padding: "6px 8px", cursor: "pointer", fontSize: 12, background: rvScopeOn === v ? t.cd : "transparent", color: rvScopeOn === v ? t.tx : t.ts, boxShadow: rvScopeOn === v ? "0 0 0 1px " + t.bd : "none" }}>
+                            {l}
+                          </button>
+                        ))}
+                      </div>
+                      {rvScopeOn && (
+                        <div style={{ marginTop: 8, maxHeight: 170, overflowY: "auto", border: "1px solid " + t.bd, borderRadius: 8, padding: "6px 10px", background: t.ib }}>
+                          {secList.map((sc, i) => (
+                            <label key={i} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, padding: "3px 0", cursor: "pointer", color: t.tx }}>
+                              <input type="checkbox" checked={rvScope.includes(i)} onChange={() => setRvScope((cur) => (cur.includes(i) ? cur.filter((x) => x !== i) : [...cur, i]))} />
+                              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sc.title}</span>
+                            </label>
+                          ))}
+                        </div>
+                      )}
+                      <div style={{ fontSize: 11, color: t.ts, marginTop: 4 }}>{rvScopeOn ? "Sections you don't tick stay exactly as they are." : "The AI revises the entire article."}</div>
+                    </div>
+                  )}
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 16 }}>
+                    <div style={{ minWidth: 0 }}>
+                      <label style={{ ...lbl, fontSize: 12, fontWeight: 600, color: t.tt }}>Tone</label>
+                      <select value={rvTone} onChange={(e) => setRvTone(e.target.value)} style={inpS}>
+                        {REVAMP_TONES.map((tn) => (
+                          <option key={tn}>{tn}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <label style={{ ...lbl, fontSize: 12, fontWeight: 600, color: t.tt }}>Length</label>
+                      <select value={rvLen} onChange={(e) => setRvLen(e.target.value)} style={inpS}>
+                        {REVAMP_LENGTHS.map(([k, l]) => (
+                          <option key={k} value={k}>
+                            {l}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <button onClick={runRevamp} disabled={rvBusy || !rvText.trim()} style={{ ...btnS(true), width: "100%", padding: "10px 14px", opacity: rvBusy || !rvText.trim() ? 0.55 : 1, cursor: rvBusy || !rvText.trim() ? "default" : "pointer" }}>
+                    {rvBusy ? "Revamping..." : rvHist.length ? "✨ Revamp again" : "✨ Revamp"}
+                  </button>
+                  <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+                    <button onClick={undoRevamp} disabled={!rvHist.length || rvBusy} style={{ ...btnS(false), flex: 1, opacity: rvHist.length && !rvBusy ? 1 : 0.45, cursor: rvHist.length && !rvBusy ? "pointer" : "default" }}>
+                      ↶ Undo{rvHist.length ? " (" + rvHist.length + ")" : ""}
+                    </button>
+                    <button onClick={resetRevamp} disabled={!rvHist.length || rvBusy} style={{ ...btnS(false), flex: 1, opacity: rvHist.length && !rvBusy ? 1 : 0.45, cursor: rvHist.length && !rvBusy ? "pointer" : "default" }}>
+                      Back to original
+                    </button>
+                  </div>
+                </div>
+
+                <div style={{ flex: "1 1 480px", minWidth: 0, display: "flex", flexDirection: "column", gap: 12 }}>
+                  {!rvText.trim() && !rvBusy && (
+                    <div style={{ minHeight: 440, flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 50, borderRadius: 12, border: "2px dashed " + t.bd, background: t.sf, textAlign: "center", color: t.ts, boxSizing: "border-box" }}>
+                      <div style={{ fontSize: 44, marginBottom: 14 }}>🪄</div>
+                      <div style={{ fontSize: 17, fontWeight: 650, color: t.hd, maxWidth: 420 }}>Pick a draft or paste a URL, write your instructions, then press Revamp</div>
+                    </div>
+                  )}
+                  {rvBusy && <Loader />}
+                  {rvText.trim() && (
+                    <>
+                      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                        <span style={{ fontSize: 12, color: t.ts, marginRight: "auto" }}>
+                          {rvHist.length ? "Revamped " + rvHist.length + (rvHist.length === 1 ? " time" : " times") + ". Nothing is saved until you press Save." : "Original text. Nothing has changed yet."}
+                        </span>
+                        <button
+                          onClick={() => {
+                            navigator.clipboard && navigator.clipboard.writeText(rvText);
+                            setRvCopied(true);
+                            setTimeout(() => setRvCopied(false), 1500);
+                          }}
+                          style={{ ...btnS(false), fontSize: 12, padding: "5px 12px" }}
+                        >
+                          {rvCopied ? "Copied" : "Copy result"}
+                        </button>
+                        {rvSaved && (
+                          <button onClick={undoSaveRevamp} style={{ ...btnS(false), fontSize: 12, padding: "5px 12px", color: t.wn }}>
+                            ↶ Undo save
+                          </button>
+                        )}
+                        {rvSource && (
+                          <button
+                            onClick={saveRevampAsNew}
+                            disabled={!rvHist.length || rvMetaBusy}
+                            style={{ padding: "6px 14px", borderRadius: 8, border: "none", background: t.ok, color: isDark ? "#06281c" : "#fff", cursor: rvHist.length && !rvMetaBusy ? "pointer" : "default", fontSize: 12, fontWeight: 600, opacity: rvHist.length && !rvMetaBusy ? 1 : 0.45 }}
+                          >
+                            {rvMetaBusy ? "Saving..." : "✓ Save as new draft"}
+                          </button>
+                        )}
+                        {rvKey && !pasteMode && !rvSource && (
+                          <button
+                            onClick={saveRevamp}
+                            disabled={!rvHist.length || rvMetaBusy}
+                            style={{ padding: "6px 14px", borderRadius: 8, border: "none", background: t.ok, color: isDark ? "#06281c" : "#fff", cursor: rvHist.length && !rvMetaBusy ? "pointer" : "default", fontSize: 12, fontWeight: 600, opacity: rvHist.length && !rvMetaBusy ? 1 : 0.45 }}
+                          >
+                            {rvMetaBusy ? "Saving..." : "✓ Save to draft"}
+                          </button>
+                        )}
+                      </div>
+                      {rvInfo && rvHist.length > 0 && (() => {
+                        const c = rvInfo.checks;
+                        const st = c.stats || {};
+                        const pill = (okk, text) => (
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, padding: "3px 10px", borderRadius: 999, border: "1px solid " + (okk ? t.ok : t.wn), color: okk ? t.ok : t.wn }}>
+                            {okk ? "✓" : "!"} {text}
+                          </span>
+                        );
+                        const has = (code) => c.failures.some((f) => f.code === code);
+                        return (
+                          <div style={{ ...card, padding: "10px 14px" }}>
+                            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+                              {pill(!has("new-figures") && !has("lost-figures"), has("new-figures") ? "New numbers found" : has("lost-figures") ? "A figure is missing" : "Numbers and facts unchanged")}
+                              {pill(!has("callbox"), st.callboxOrig === 0 && st.callboxOut === 0 ? "No extra Callbox mentions" : "Callbox mentions " + (st.callboxOut ?? "-") + " of " + (st.callboxOrig ?? "-"))}
+                              {pill(!has("length"), st.pct ? Math.round(st.pct * 100) + "% of original length" : "Length")}
+                              <span style={{ fontSize: 12, color: t.ts }}>
+                                Changed {rvInfo.changed.length} of {rvInfo.total} section{rvInfo.total === 1 ? "" : "s"}
+                                {rvInfo.scoped ? " (" + rvInfo.scoped + " chosen)" : ""}
+                                {rvInfo.attempts > 1 ? " · auto-corrected " + (rvInfo.attempts - 1) + "x" : ""}
+                              </span>
+                            </div>
+                            {c.failures.length > 0 && (
+                              <div style={{ fontSize: 12, color: t.wn, marginTop: 6 }}>
+                                Could not fully fix: {c.failures.map((f) => f.msg).join(" ")} Check it before saving, or press Undo.
+                              </div>
+                            )}
+                            {rvInfo.changed.length > 0 && rvInfo.changed.length < rvInfo.total && (
+                              <div style={{ fontSize: 12, color: t.ts, marginTop: 6 }}>Changed: {rvInfo.changed.join(" · ")}</div>
+                            )}
+                          </div>
+                        );
+                      })()}
+                      <div style={{ display: "grid", gridTemplateColumns: rvHist.length ? "repeat(auto-fit, minmax(300px, 1fr))" : "1fr", gap: 12, alignItems: "start" }}>
+                        {rvHist.length > 0 && (
+                          <div style={paneStyle}>
+                            {paneHead("Before", before, "")}
+                            <div style={paneBody}>{before}</div>
+                          </div>
+                        )}
+                        <div style={{ ...paneStyle, borderColor: rvHist.length ? t.ac : t.bd }}>
+                          {paneHead(rvHist.length ? "After" : "Original", rvText, rvHist.length ? " (" + (wc(rvText) - wc(before) >= 0 ? "+" : "") + (wc(rvText) - wc(before)) + " words)" : "")}
+                          <div style={paneBody}>{rvText}</div>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
         {tab === 3 && (() => {
           const GREEN = t.ok;
           const AMBER = t.wn;
@@ -2367,7 +2926,7 @@ const activeVoice =
           const limits = [
             ["SEO meta title", counterMeta.length, 60, "chars", rangeStatus(counterMeta.length, 50, 60)],
             ["SEO meta description", counterDesc.length, 160, "chars", rangeStatus(counterDesc.length, 140, 160)],
-            ["Blog words (" + bt.label + ", " + bt.min + "-" + bt.max + ")", cStats.w, bt.max, "w", wordStatus],
+            ["Blog length (" + bt.label + ", " + bt.min + "-" + bt.max + ")", cStats.w, bt.max, "words", wordStatus],
             ["LinkedIn post", cStats.c, 3000, "chars", capStatus(cStats.c, 3000)],
             ["X / Twitter post", cStats.c, 280, "chars", capStatus(cStats.c, 280)],
             ["Cold email subject (first line)", cExtra.firstLine, 50, "chars", capStatus(cExtra.firstLine, 50)],
@@ -2382,12 +2941,16 @@ const activeVoice =
           ];
           return (
             <div>
+              <div style={{ marginBottom: 16 }}>
+                <b style={{ fontSize: 24, ...gradTitle }}>Char counter</b>
+                <span style={{ color: t.ts, marginLeft: 10 }}>Check length against SEO and platform limits</span>
+              </div>
               <div className="il-stagger" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 12, marginBottom: 16 }}>
                 {stats.map(([l, v, sub, tip]) => (
                   <Tip block key={l} text={tip}>
-                    <div style={{ ...card, padding: "12px 14px", cursor: "default", flex: 1 }}>
-                      <div style={{ fontSize: 12, color: t.ts }}>{l}</div>
-                      <div style={{ fontSize: 24, fontWeight: 600, margin: "2px 0" }}>{v.toLocaleString()}</div>
+                    <div style={{ ...card, padding: "14px 16px", cursor: "default", flex: 1 }}>
+                      <div style={{ fontSize: 13, color: t.ts }}>{l}</div>
+                      <div style={{ fontSize: 32, fontWeight: 600, margin: "6px 0", letterSpacing: -0.5, fontVariantNumeric: "tabular-nums" }}>{v.toLocaleString()}</div>
                       <div style={{ fontSize: 11, color: t.ts, minHeight: 15 }}>{sub}</div>
                     </div>
                   </Tip>
