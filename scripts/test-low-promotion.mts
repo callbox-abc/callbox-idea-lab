@@ -2,8 +2,8 @@
 // The "low" promotion level for the weekly Inquiry Insights post: voice rewrite, closing structure,
 // meta description, figures and the duplicate "Last updated" line. Made-up text only.
 import { VOICE_HOWTO, VOICE_STRATEGY, VOICE_ARTICLE } from "../lib/blogTypes";
-import { LOW_PROMOTION_EDITS, LOW_PROMOTION_RULES, lowPromotionVoice, voiceFor } from "../lib/articlePrompt";
-import { lowPromotionFailures, validateArticle } from "../lib/postCheck";
+import { blogTypeOf, LOW_PROMOTION_EDITS, LOW_PROMOTION_RULES, lowPromotionVoice, voiceFor } from "../lib/articlePrompt";
+import { lowPromotionFailures, neutralizeQuickAnswer, validateArticle } from "../lib/postCheck";
 import { articleContextBlock } from "../lib/articleContext";
 import { dedupeLastUpdated, monthInLastUpdated } from "../lib/generateArticle";
 
@@ -88,7 +88,7 @@ check("how-to Quick Answer defining the phrase flagged", only("", /defines the t
 check("how-to Quick Answer that answers how passes", only("", /defines the title phrase/, { ...howto, qa: "> **Quick Answer:** You find tech decision makers by mapping buying roles first, then verifying each contact." }).length === 0);
 const facts = "Reader context\nWhat makes buyers hesitate: cost, and whether a qualified meeting is worth what it costs; how this differs from the provider they already use. Answer neutrally.";
 check("first buyer doubt without a heading flagged", only("## Why mapping matters\n\nText.", /buyer doubt/, { userFacts: facts }).length === 1);
-check("first buyer doubt with a cost question heading passes", only("## Is outsourcing worth the cost?\n\nText.", /buyer doubt/, { userFacts: facts }).length === 0);
+check("first buyer doubt with a cost question heading and prose passes", only("## Is outsourcing worth the cost?\n\nIt depends on how many meetings your own team can hold today. Hiring adds salary and management time before the first meeting.", /buyer doubt/, { userFacts: facts }).length === 0);
 check("no doubts in the facts, nothing required", only("", /buyer doubt/, { userFacts: "Reader context only" }).length === 0);
 check("month added to a year-only Last updated", monthInLastUpdated("**Last updated:** 2026\n\nText", "December 2026").startsWith("**Last updated:** December 2026"));
 check("a Last updated with a month is untouched", monthInLastUpdated("**Last updated:** March 2026\n\nText", "December 2026").startsWith("**Last updated:** March 2026"));
@@ -110,6 +110,19 @@ check("a table whose rows hold two ratings is flagged", only(sTable, /one-word r
 check("CTA in the first sentence of the closing flagged", has(lowPromotionFailures(body + "## Your Next Step\n\nTo talk it through, reach the team at [Callbox](https://www.callboxinc.com/). Review your metrics and pick one region.", qa, {}), /LAST sentence/));
 check("'schedule a consultation' in the closing flagged", has(lowPromotionFailures(body + "## Your Next Step\n\nPick one region first. To schedule a consultation, reach the team at [Callbox](https://www.callboxinc.com/).", qa, {}), /closing makes a pitch/));
 check("'proven' and 'enables' in the Quick Answer flagged", only("", /claims a result/, { qa: "> **Quick Answer:** This proven strategy enables you to reach buyers." }).length === 1);
+
+// 7. round 4
+check("'budget' in an unrelated heading no longer satisfies the cost doubt", only("## Uncovering budget cycles\n\nAsk when budgets close. Time the proposal to match.", /buyer doubt/, { userFacts: facts }).length === 1);
+check("a cost heading with only a table is flagged", only("## Is it worth the cost?\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n## Next", /full sentences of prose/, { userFacts: facts }).length === 1);
+check("the second doubt is not required", only("## Is it worth the cost?\n\nIt depends on your own team. Hiring adds salary before the first meeting.", /buyer doubt/, { userFacts: facts }).length === 0);
+check("spelled-out seconds flagged", f("State the reason for your call within the first fifteen seconds.").length === 1);
+check("'guarantees' flagged, 'proven' flagged", only("Cheap lists guarantee bounced messages.", /absolute/).length === 1 && only("A proven method.", /absolute/).length === 1);
+check("the stock Monday forecast call scene flagged", only("Picture a Monday morning forecast call where the pipeline looks full.", /forecast call/).length === 1 && only("Picture a Thursday pipeline review.", /forecast call/).length === 0);
+check("'The catch is' twice flagged, once fine", only("The catch is a. The catch is b.", /appears 2 times/).length === 1 && only("The catch is a.", /appears/).length === 0);
+const qaFixed = neutralizeQuickAnswer("Hook.\n\n> **Quick Answer:** This proven approach ensures you reach buyers, improving reply rates and enabling growth.\n\n## H\n\nIt ensures nothing here.");
+check("Quick Answer result verbs swapped", /helps you reach buyers, supporting reply rates and letting growth/.test(qaFixed) && !/proven/.test(qaFixed));
+check("the rest of the article is untouched", /It ensures nothing here\./.test(qaFixed));
+check("Strategy is 1500-1800 in low mode, 1800-2000 otherwise; other types unchanged", blogTypeOf("strategy", "low").min === 1500 && blogTypeOf("strategy", "low").max === 1800 && blogTypeOf("strategy").min === 1800 && blogTypeOf("howto", "low").min === 1700);
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");
 process.exit(fail ? 1 : 0);
