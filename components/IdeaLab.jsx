@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useMemo, useRef, useEffect } from "react";
-import { loadDrafts, saveDrafts, exportDrafts, parseImport } from "../lib/draftStore";
+import CallboxLogo from "./CallboxLogo";
+import React, { useState, useMemo, useRef, useEffect } from "react";
+import { loadDrafts, saveDrafts, exportDrafts, parseImport, moveDraft, STATUSES } from "../lib/draftStore";
 import { callAI, scoutClaims, getFallbackClaims } from "../lib/ai";
 import { GEO_RULES } from "../lib/geoRules";
 import { writingInstruction } from "../lib/writingInstruction";
@@ -68,6 +69,8 @@ const STATIC_HOLIDAYS = {
   ],
 };
 
+const KW_STOP = new Set("that with they their this from have your into than then them when while will what which were been also more most some only just like over such those these about would could should there where being because other their each make made much many very".split(" "));
+
 const IND = ["Any", "IT", "SaaS", "Cybersecurity", "AI", "Cloud", "HealthTech", "FinTech"];
 const SVC = ["Any", "Lead Gen", "ABM", "Event Marketing", "Webinar", "Outsourced SDR"];
 const CATS = ["Lead Generation", "Event Marketing", "ABM", "Appointment Setting", "Webinar Marketing", "Cross-Border", "Outsourced SDR"];
@@ -94,8 +97,8 @@ const VOICE_STRATEGY = `Role:SEO & AEO Content Strategist for Callbox Inc (callb
 
 const VOICE_ARTICLE = `Role:SEO & AEO Content Strategist for Callbox Inc (callboxinc.com). Style:human,editorial,personality-driven,peer-to-peer,EEAT. Structure: Hook(1-3 sentences,punchy and personality-driven, can be a relatable scenario,a bold statement,a quote,or a metaphor. NO corporate opener. Keyword must appear within first 50-100 words) -> "What this Blog Covers" section(1 short conversational paragraph telling the reader exactly what they will get,friendly tone) -> Context or Why It Matters section(2-3 short paragraphs or bullets,frames the problem or market reality,light data or observation,no heavy stats dump) -> Core Body Sections(thematic sections NOT numbered steps NOT named pillars,each uses bold inline sub-labels or questions as mini-subheadings inside flowing prose mixed with bullets,editorial and conversational throughout) -> Inline callouts(short bold questions or statements used as visual breaks inside sections) -> Regional or Audience Breakdown section(optional but include when topic has geographic or segment angle,short and specific) -> Key Takeaways section(3-5 lines max,punchy,forward-looking,no fluff) -> FAQ section(optional,include when topic has common buyer questions,4-6 questions,each answer 35-55 words explaining the mechanism and business outcome,direct and warm) -> Closing CTA(warm and conversational,1-2 sentences + one action prompt,NO hard sell language). Rules: This is the most human and creative blog type. Humor,metaphors,and personality are encouraged. Less data-heavy than Strategy. Less instructional than How-To. Callbox appears naturally in the body once as a soft proof point and once in the closing CTA. NEVER list Callbox among competitors.` + SHARED_EXECUTIVE_TONE;
 
-const lt = { bg: "#fff", sf: "#f7f7f8", cd: "#fff", bd: "#e5e5e5", tx: "#1a1a1a", ts: "#6b6b6b", ac: "#2a2a2a", tb: "#f0f0f0", tt: "#4a4a4a", ib: "#fff", tg: "#e5e5e5", ea: "#1a1a1a", eb: "#f7f7f8", et: "#1a1a1a", eA: "#fff", sT: "#2a7a2a", hc: "#fafafa" };
-const dk = { bg: "#121212", sf: "#1a1a1a", cd: "#1e1e1e", bd: "#2a2a2a", tx: "#e0e0e0", ts: "#888", ac: "#e0e0e0", tb: "#2a2a2a", tt: "#aaa", ib: "#1a1a1a", tg: "#333", ea: "#e0e0e0", eb: "#1e1e1e", et: "#c0c0c0", eA: "#121212", sT: "#88cc88", hc: "#252525" };
+const lt = { bg: "#f6f7fa", sf: "#ffffff", cd: "#ffffff", bd: "#dfe1e8", tx: "#16171e", ts: "#5f6270", ac: "#5258e6", tb: "#eef0f6", tt: "#4a4d5c", ib: "#f1f2f6", tg: "#dfe1e8", ea: "#5258e6", eb: "#ffffff", et: "#16171e", eA: "#ffffff", sT: "#15803d", hc: "#f1f2f6" };
+const dk = { bg: "#0d0e12", sf: "#121319", cd: "#16171e", bd: "#23252e", tx: "#e6e7ec", ts: "#8a8d99", ac: "#6b72ff", tb: "#1c1d26", tt: "#a5a9c0", ib: "#0f1015", tg: "#23252e", ea: "#6b72ff", eb: "#16171e", et: "#c3c5ce", eA: "#ffffff", sT: "#22c55e", hc: "#1b1c25" };
 
 const TOOLTIPS = {
   home: "Back to the main dashboard",
@@ -142,7 +145,7 @@ function copyText(txt, setCp, key) {
   setTimeout(() => setCp(null), 2000);
 }
 
-function Tip({ text, children }) {
+function Tip({ text, children, block }) {
   const [show, setShow] = useState(false);
   const [pos, setPos] = useState({ x: 0, y: 0 });
   const ref = useRef(null);
@@ -156,7 +159,7 @@ function Tip({ text, children }) {
   };
 
   return (
-    <span ref={ref} style={{ position: "relative", display: "inline-flex" }} onMouseEnter={onEnter} onMouseLeave={() => setShow(false)}>
+    <span ref={ref} style={{ position: "relative", display: block ? "flex" : "inline-flex", width: block ? "100%" : undefined }} onMouseEnter={onEnter} onMouseLeave={() => setShow(false)}>
       {children}
       {show && (
         <span
@@ -344,16 +347,16 @@ function ApprovedFactsEditor({ facts, setFacts, t }) {
       {facts.map((f, i) => (
         <div key={i} style={{ display: "flex", gap: 8, marginBottom: 8, flexWrap: "wrap", alignItems: "center" }}>
           <input aria-label={"Statistic " + (i + 1)} value={f.stat} onChange={(e) => update(i, "stat", e.target.value)} placeholder="Statistic, e.g. 61% of B2B buyers prefer rep-free buying" style={{ ...cell, flex: "3 1 220px", width: "auto" }} />
-          <input aria-label={"Source " + (i + 1)} value={f.source} onChange={(e) => update(i, "source", e.target.value)} placeholder="Source, e.g. Gartner" style={{ ...cell, flex: "2 1 140px", width: "auto" }} />
-          <input aria-label={"Year " + (i + 1)} value={f.year} onChange={(e) => update(i, "year", e.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="Year" inputMode="numeric" style={{ ...cell, flex: "0 1 80px", width: 80 }} />
-          <button type="button" onClick={() => remove(i)} aria-label={"Remove fact " + (i + 1)} style={{ ...cell, width: "auto", cursor: "pointer" }}>
-            Remove
+          <input aria-label={"Source " + (i + 1)} value={f.source} onChange={(e) => update(i, "source", e.target.value)} placeholder="Source, e.g. Gartner" style={{ ...cell, flex: "2 1 110px", width: "auto" }} />
+          <input aria-label={"Year " + (i + 1)} value={f.year} onChange={(e) => update(i, "year", e.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="Year" inputMode="numeric" style={{ ...cell, flex: "0 1 72px", width: 72 }} />
+          <button type="button" onClick={() => remove(i)} aria-label={"Remove fact " + (i + 1)} title="Remove this fact" style={{ ...cell, width: "auto", cursor: "pointer" }}>
+            ✕
           </button>
         </div>
       ))}
       {facts.length < MAX_FACTS && (
         <button type="button" onClick={() => setFacts((prev) => [...prev, emptyFact()])} style={{ ...cell, width: "auto", cursor: "pointer" }}>
-          Add fact
+          + Add fact
         </button>
       )}
       {hasIncomplete && <div style={{ fontSize: 12, color: "#e0a030", marginTop: 8 }}>Some rows are missing a statistic, source or year, so they will be ignored.</div>}
@@ -399,11 +402,11 @@ function GeoCheckCard({ content, t, compact, graphics, approvedNums, meta }) {
 function Loader() {
   return (
     <div style={{ padding: "28px 0" }}>
-      <div style={{ width: "75%", padding: "24px 28px", borderRadius: 10, background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)", margin: "0 auto" }}>
-        <div style={{ fontSize: 11, fontWeight: 600, textTransform: "uppercase", letterSpacing: 2, color: "rgba(255,255,255,0.3)", marginBottom: 18 }}>Generating</div>
+      <div style={{ width: "75%", padding: "24px 28px", borderRadius: 10, background: "rgba(128,128,128,0.06)", border: "1px solid rgba(128,128,128,0.2)", margin: "0 auto" }}>
+        <div style={{ fontSize: 11, fontWeight: 600, textTransform: "uppercase", letterSpacing: 2, color: "rgba(128,128,128,0.9)", marginBottom: 18 }}>Generating</div>
         {[82, 95, 65, 88, 50].map((w, i) => (
-          <div key={i} style={{ height: 8, borderRadius: 5, background: "rgba(255,255,255,0.07)", marginBottom: 10, overflow: "hidden" }}>
-            <div style={{ height: "100%", width: w + "%", borderRadius: 5, background: "rgba(255,255,255,0.13)", animation: "ldA 1.8s ease " + i * 0.18 + "s infinite" }} />
+          <div key={i} style={{ height: 8, borderRadius: 5, background: "rgba(128,128,128,0.15)", marginBottom: 10, overflow: "hidden" }}>
+            <div style={{ height: "100%", width: w + "%", borderRadius: 5, background: "rgba(128,128,128,0.35)", animation: "ldA 1.8s ease " + i * 0.18 + "s infinite" }} />
           </div>
         ))}
       </div>
@@ -459,6 +462,14 @@ export default function IdeaLab() {
   const [hydrated, setHydrated] = useState(false);
   const [storageError, setStorageError] = useState("");
   const [draftNotice, setDraftNotice] = useState("");
+  const [counterMeta, setCounterMeta] = useState("");
+  const [counterDesc, setCounterDesc] = useState("");
+  const [dView, setDView] = useState("table");
+  const [dSel, setDSel] = useState(null);
+  const [dStatus, setDStatus] = useState("All");
+  const [dRegion, setDRegion] = useState("All");
+  const [dragTitle, setDragTitle] = useState(null);
+  const [overCol, setOverCol] = useState(null);
   const saveFailedRef = useRef(false);
   const importInputRef = useRef(null);
 
@@ -499,23 +510,23 @@ const activeVoice =
   const inBucket = (title) => bucket.some((b) => b.title === title);
 
   const btnS = (on) => ({
-    padding: "8px 16px",
-    borderRadius: 8,
+    padding: "7px 14px",
+    borderRadius: 6,
     border: "1px solid " + t.bd,
     background: on ? t.ac : "transparent",
-    color: on ? (isDark ? "#121212" : "#fff") : t.tx,
+    color: on ? "#fff" : t.tx,
     cursor: "pointer",
     fontSize: 13,
     fontWeight: 500,
   });
   const inpS = { padding: "10px 12px", borderRadius: 8, border: "1px solid " + t.bd, background: t.ib, color: t.tx, fontSize: 13, outline: "none", boxSizing: "border-box", width: "100%" };
-  const mx = { maxWidth: 1024, margin: "0 auto" };
+  const mx = { maxWidth: 1080, margin: "0 auto" };
 
   const btSel = (
     <div>
       <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4, color: t.ts }}>Blog Type</label>
-      <Tip text={TOOLTIPS.blogtype}>
-        <select value={blogType} onChange={(e) => setBlogType(e.target.value)} style={{ ...inpS, width: "auto" }}>
+      <Tip block text={TOOLTIPS.blogtype}>
+        <select value={blogType} onChange={(e) => setBlogType(e.target.value)} style={inpS}>
           {BTYPES.map((b) => (
             <option key={b.id} value={b.id}>
               {b.label} ({b.min}-{b.max} words)
@@ -607,11 +618,12 @@ const activeVoice =
       if (res) {
         reportChecks(res);
         const slg = (res.parsed && res.parsed.slug) || slug(customPK.trim() || customTitle);
-        const full = { ...stub, ...res.parsed, title: customTitle, slug: slg, blogType, primaryKeyword: customPK.trim(), userFacts: cleanUserFacts(customFacts), graphics: null, savedAt: new Date().toISOString() };
+        const nowIso = new Date().toISOString();
+        const full = { ...stub, ...res.parsed, title: customTitle, slug: slg, blogType, primaryKeyword: customPK.trim(), userFacts: cleanUserFacts(customFacts), graphics: null, savedAt: nowIso, editedAt: nowIso, status: "Draft", region, industry: "Any" };
         setSelTopic(full);
         setBucket((prev) => {
           const ex = prev.find((b) => b.title === customTitle);
-          return ex ? prev.map((b) => (b.title === customTitle ? { ...b, ...full } : b)) : [...prev, full];
+          return ex ? prev.map((b) => (b.title === customTitle ? { ...b, ...full, status: !b.status || b.status === "Idea" ? "Draft" : b.status, acceptedAt: b.acceptedAt } : b)) : [...prev, full];
         });
       } else {
         unreadable();
@@ -675,6 +687,25 @@ const activeVoice =
     }
   };
 
+  const saveIdea = (tp) => {
+    if (!tp || !tp.title || inBucket(tp.title)) return;
+    const nowIso = new Date().toISOString();
+    const idea = {
+      title: tp.title,
+      hook: tp.hook,
+      service: tp.service,
+      industries: tp.industries,
+      inspired_by: tp.inspired_by,
+      status: "Idea",
+      region,
+      industry: genMode === "abrakada" ? abInd : industry,
+      ...(genMode === "event" && selEvent ? { event: selEvent.name } : {}),
+      savedAt: nowIso,
+      editedAt: nowIso,
+    };
+    setBucket((prev) => (prev.some((b) => b.title === tp.title) ? prev : [...prev, idea]));
+  };
+
   const openDetail = async (tp) => {
     setAiError("");
     const stub = { ...tp, meta_description: "", excerpt: "", content: "" };
@@ -690,11 +721,12 @@ const activeVoice =
       if (res) {
         reportChecks(res);
         const slg = (res.parsed && res.parsed.slug) || slug(tp.title);
-        const full = { ...stub, ...res.parsed, slug: slg, blogType, graphics: null, savedAt: new Date().toISOString() };
+        const nowIso = new Date().toISOString();
+        const full = { ...stub, ...res.parsed, slug: slg, blogType, graphics: null, savedAt: nowIso, editedAt: nowIso, status: "Draft", region: tp.region || region, industry: tp.industry || (genMode === "abrakada" ? abInd : industry), ...(tp.event ? { event: tp.event } : genMode === "event" && selEvent ? { event: selEvent.name } : {}) };
         setSelTopic(full);
         setBucket((prev) => {
           const ex = prev.find((b) => b.title === tp.title);
-          return ex ? prev.map((b) => (b.title === tp.title ? { ...b, ...full } : b)) : [...prev, full];
+          return ex ? prev.map((b) => (b.title === tp.title ? { ...b, ...full, status: !b.status || b.status === "Idea" ? "Draft" : b.status, acceptedAt: b.acceptedAt } : b)) : [...prev, full];
         });
       } else {
         unreadable();
@@ -788,7 +820,8 @@ const activeVoice =
 
   const applyBpRewrite = (item) => {
     if (!bpRewriteResult) return;
-    const updated = { ...item, content: bpRewriteResult, savedAt: new Date().toISOString() };
+    const nowIso = new Date().toISOString();
+    const updated = { ...item, content: bpRewriteResult, savedAt: nowIso, editedAt: nowIso };
     updateBucket(updated);
     if (selTopic?.title === item.title) setSelTopic(updated);
     setBpRewriteDone(true);
@@ -936,10 +969,31 @@ const activeVoice =
   };
 
   const cStats = useMemo(() => {
-    const c = counterText.length;
-    const w = counterText.trim() ? counterText.trim().split(/\s+/).length : 0;
-    const s = counterText.trim() ? counterText.split(/[.!?]+/).filter((x) => x.trim()).length : 0;
-    return { c, w, s, r: Math.max(1, Math.ceil(w / 200)) };
+    const txt = counterText;
+    const c = txt.length;
+    const w = txt.trim() ? txt.trim().split(/\s+/).length : 0;
+    const sn = txt.trim() ? txt.split(/[.!?]+/).filter((x) => x.trim()).length : 0;
+    const pa = txt.split(/\n\s*\n/).filter((x) => x.trim()).length;
+    return { c, w, s: sn, p: pa, r: Math.max(1, Math.ceil(w / 200)) };
+  }, [counterText]);
+
+  const cExtra = useMemo(() => {
+    const txt = counterText;
+    const total = txt.trim() ? txt.trim().split(/\s+/).length : 0;
+    const freq = {};
+    (txt.toLowerCase().match(/[a-z][a-z'-]{3,}/g) || []).forEach((x) => {
+      if (!KW_STOP.has(x)) freq[x] = (freq[x] || 0) + 1;
+    });
+    const keywords = Object.entries(freq)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([k, n]) => ({ k, n, pct: total ? (n / total) * 100 : 0 }));
+    const sentences = txt.split(/[.!?]+/).filter((x) => x.trim()).length;
+    const syllables = (txt.toLowerCase().match(/[aeiouy]+/g) || []).length;
+    // Flesch-Kincaid grade level, an estimate from sentence length and syllable count.
+    const grade = total && sentences ? 0.39 * (total / sentences) + 11.8 * (syllables / total) - 15.59 : null;
+    const firstLine = ((txt.split("\n").find((x) => x.trim()) || "").trim()).length;
+    return { keywords, grade, firstLine };
   }, [counterText]);
 
   const openFromBucket = (it) => {
@@ -950,6 +1004,416 @@ const activeVoice =
     setDetailLoading(false);
     setGraphics(Array.isArray(it.graphics) && it.graphics.length ? it.graphics : null);
   };
+
+
+  const goTab = (i) => {
+    setTab(i);
+    setView("list");
+    setSelTopic(null);
+    setGraphics(null);
+  };
+
+  // ---------- Home and Drafts (pipeline) ----------
+  const wc = (x) => (x && x.trim() ? x.trim().split(/\s+/).length : 0);
+  const stOf = (it) => it.status || (it.content ? "Draft" : "Idea");
+  const stampOf = (it) => Date.parse(it.editedAt || it.savedAt || "") || 0;
+  const fmtDate = (iso) => {
+    const d = iso ? new Date(iso) : null;
+    return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "";
+  };
+  const STATUS_COLOR = { Idea: "#7b7e8a", Draft: t.ac, Review: "#f5a524", Accepted: "#22c55e" };
+  const statusPill = (st) => (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, whiteSpace: "nowrap" }}>
+      <span style={{ width: 7, height: 7, borderRadius: "50%", background: STATUS_COLOR[st] }} />
+      {st}
+    </span>
+  );
+  const typeLabel = (id) => (BTYPES.find((b) => b.id === id) || {}).label || "";
+
+  const moveItem = (title, status, beforeTitle) => {
+    const item = bucket.find((b) => b.title === title);
+    if (!item || stOf(item) === status && !beforeTitle) return;
+    const res = moveDraft({ ...item, status: stOf(item) }, status);
+    if (!res.ok) {
+      setAiError(res.error);
+      return;
+    }
+    setBucket((prev) => {
+      const rest = prev.filter((b) => b.title !== title);
+      let i = beforeTitle ? rest.findIndex((b) => b.title === beforeTitle) : -1;
+      if (i < 0) {
+        let last = -1;
+        rest.forEach((b, k) => {
+          if (stOf(b) === status) last = k;
+        });
+        i = last + 1;
+      }
+      rest.splice(i, 0, res.item);
+      return rest;
+    });
+    setDSel(title);
+  };
+
+  const dVisible = bucket.filter((b) => (dStatus === "All" || stOf(b) === dStatus) && (dRegion === "All" || !b.region || b.region === dRegion));
+  const dSelected = bucket.find((b) => b.title === dSel) || dVisible[0] || null;
+  const counts = Object.fromEntries(STATUSES.map((s) => [s, bucket.filter((b) => stOf(b) === s).length]));
+
+  const card = { background: t.cd, border: "1px solid " + t.bd, borderRadius: 8 };
+  const chip = { display: "inline-block", padding: "2px 9px", borderRadius: 5, fontSize: 11, background: t.ib, border: "1px solid " + t.bd, color: t.ts, marginRight: 4 };
+
+  const homeView = (() => {
+    const now = hydrated ? new Date() : null;
+    const hour = now ? now.getHours() : 12;
+    const greet = !now ? "Welcome" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+    const monthKey = (iso) => (iso ? iso.slice(0, 7) : "");
+    const thisMonth = now ? now.toISOString().slice(0, 7) : "";
+    const lastMonth = now ? new Date(now.getFullYear(), now.getMonth() - 1, 1).toISOString().slice(0, 7) : "";
+    const pubThis = bucket.filter((b) => stOf(b) === "Accepted" && monthKey(b.acceptedAt) === thisMonth).length;
+    const pubLast = bucket.filter((b) => stOf(b) === "Accepted" && monthKey(b.acceptedAt) === lastMonth).length;
+    const lens = bucket.map((b) => wc(b.content)).filter(Boolean);
+    const avg = lens.length ? Math.round(lens.reduce((a, n) => a + n, 0) / lens.length) : 0;
+    const weekAgo = now ? now.getTime() - 7 * 86400000 : 0;
+    const touched = bucket.filter((b) => ["Draft", "Review"].includes(stOf(b)) && stampOf(b) >= weekAgo).length;
+    const recent = [...bucket].sort((a, b) => stampOf(b) - stampOf(a)).slice(0, 8);
+    const upcoming = now
+      ? events
+          .map((ev) => ({ ev, at: Date.parse((ev.date || "").slice(0, 10)) }))
+          .filter((x) => x.at && x.at >= new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime())
+          .sort((a, b) => a.at - b.at)
+          .slice(0, 6)
+      : [];
+    const stats = [
+      ["Drafts in progress", counts.Draft + counts.Review, touched + " edited this week"],
+      ["In review", counts.Review, counts.Review ? "waiting on you" : "nothing waiting"],
+      ["Accepted this month", pubThis, "vs " + pubLast + " last month"],
+      ["Avg. length", avg ? avg.toLocaleString() : "-", "words"],
+    ];
+    return (
+      <div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 16 }}>
+          <div>
+            <b style={{ fontSize: 20 }}>{greet}</b>
+            <span style={{ color: t.ts, marginLeft: 10 }}>{counts.Review ? counts.Review + (counts.Review === 1 ? " draft is" : " drafts are") + " waiting for review" : "No drafts waiting for review"}</span>
+          </div>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button onClick={() => importInputRef.current && importInputRef.current.click()} style={btnS(false)}>
+              Import
+            </button>
+            <button onClick={() => goTab(1)} style={btnS(true)}>
+              + New draft
+            </button>
+          </div>
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 14 }}>
+          {stats.map(([l, v, sub]) => (
+            <div key={l} style={{ ...card, padding: "14px 16px" }}>
+              <div style={{ color: t.ts, fontSize: 12 }}>{l}</div>
+              <div style={{ fontSize: 26, fontWeight: 600, margin: "4px 0" }}>{v}</div>
+              <div style={{ color: t.ts, fontSize: 12 }}>{sub}</div>
+            </div>
+          ))}
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 16, marginTop: 18 }}>
+          <div style={card}>
+            <div style={{ display: "flex", justifyContent: "space-between", padding: "12px 16px" }}>
+              <b>Recent drafts</b>
+              <span onClick={() => goTab(2)} style={{ color: t.ts, cursor: "pointer" }}>
+                View all →
+              </span>
+            </div>
+            {recent.length === 0 && <div style={{ padding: "24px 16px", color: t.ts, borderTop: "1px solid " + t.bd }}>No drafts yet. Generate one to see it here.</div>}
+            {recent.map((b) => (
+              <div
+                key={b.title}
+                onClick={() => (b.content ? openFromBucket(b) : (setDSel(b.title), goTab(2)))}
+                style={{ display: "flex", gap: 12, alignItems: "center", padding: "10px 16px", borderTop: "1px solid " + t.bd, cursor: "pointer" }}
+                onMouseEnter={(e) => (e.currentTarget.style.background = t.hc)}
+                onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+              >
+                <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{b.title}</span>
+                <span style={{ color: t.ts, width: 80, fontSize: 12 }}>{b.industry || ""}</span>
+                <span style={{ width: 92, fontSize: 12 }}>{statusPill(stOf(b))}</span>
+                <span style={{ color: t.ts, width: 44, textAlign: "right", fontSize: 12 }}>{fmtDate(b.editedAt || b.savedAt)}</span>
+              </div>
+            ))}
+          </div>
+          <div style={card}>
+            <div style={{ display: "flex", justifyContent: "space-between", padding: "12px 16px" }}>
+              <b>Upcoming events</b>
+              <span style={{ color: t.ts }}>{RL[region]}</span>
+            </div>
+            {hydrated && upcoming.length === 0 && <div style={{ padding: "24px 16px", color: t.ts, borderTop: "1px solid " + t.bd }}>No upcoming events in the list. Update STATIC_HOLIDAYS for the new year.</div>}
+            {upcoming.map(({ ev, at }) => {
+              const d = new Date(at);
+              const days = Math.round((at - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86400000);
+              const n = bucket.filter((b) => b.event === ev.name).length;
+              return (
+                <div key={ev.id} style={{ display: "flex", gap: 12, alignItems: "center", padding: "10px 16px", borderTop: "1px solid " + t.bd }}>
+                  <div style={{ width: 36, textAlign: "center", background: t.ib, borderRadius: 6, fontSize: 9, color: t.ts, padding: "3px 0" }}>
+                    {d.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" }).toUpperCase()}
+                    <b style={{ display: "block", fontSize: 14, color: t.tx }}>{d.getUTCDate()}</b>
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div>
+                      {ev.icon} {ev.name}
+                    </div>
+                    <div style={{ color: t.ts, fontSize: 12 }}>
+                      {days === 0 ? "today" : "in " + days + (days === 1 ? " day" : " days")} · {n ? n + (n === 1 ? " draft" : " drafts") : "no drafts"}
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setTab(1);
+                      setView("list");
+                      setSelTopic(null);
+                      setGraphics(null);
+                      setGenMode("event");
+                      setSelEvent(ev);
+                      genTopics(ev);
+                    }}
+                    style={{ ...btnS(false), fontSize: 12, padding: "4px 10px" }}
+                  >
+                    ✦ Generate
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  })();
+
+  const draftsBrowse = (
+    <div>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 14 }}>
+        <select value={dStatus} onChange={(e) => setDStatus(e.target.value)} style={{ ...inpS, width: "auto", padding: "6px 10px" }} aria-label="Filter by status">
+          <option value="All">All statuses</option>
+          {STATUSES.map((x) => (
+            <option key={x}>{x}</option>
+          ))}
+        </select>
+        <select value={dRegion} onChange={(e) => setDRegion(e.target.value)} style={{ ...inpS, width: "auto", padding: "6px 10px" }} aria-label="Filter by region">
+          <option value="All">All regions</option>
+          {Object.entries(RL).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v}
+            </option>
+          ))}
+        </select>
+        <span style={{ color: t.ts, fontSize: 12 }}>
+          {dVisible.length} of {bucket.length}
+        </span>
+      </div>
+      <div style={{ display: "flex", gap: 16, alignItems: "flex-start", flexWrap: "wrap" }}>
+        <div style={{ flex: "1 1 520px", minWidth: 0 }}>
+          {dView === "table" ? (
+            <div style={card}>
+              <div style={{ display: "flex", gap: 12, padding: "10px 16px", color: t.ts, fontSize: 12 }}>
+                <span style={{ flex: 1 }}>Title</span>
+                <span style={{ width: 92 }}>Status</span>
+                <span style={{ width: 90 }}>Industry</span>
+                <span style={{ width: 52, textAlign: "right" }}>Words</span>
+                <span style={{ width: 50, textAlign: "right" }}>Edited</span>
+              </div>
+              {dVisible.length === 0 && <div style={{ padding: 30, textAlign: "center", color: t.ts, borderTop: "1px solid " + t.bd }}>No drafts match. Generate one in Generate.</div>}
+              {[...dVisible].sort((a, b) => stampOf(b) - stampOf(a)).map((b) => (
+                <div
+                  key={b.title}
+                  onClick={() => setDSel(b.title)}
+                  style={{ display: "flex", gap: 12, alignItems: "center", padding: "10px 16px", borderTop: "1px solid " + t.bd, cursor: "pointer", background: dSelected && dSelected.title === b.title ? t.hc : "transparent" }}
+                >
+                  <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{b.title}</span>
+                  <span style={{ width: 92, fontSize: 12 }}>{statusPill(stOf(b))}</span>
+                  <span style={{ width: 90, color: t.ts, fontSize: 12 }}>{b.industry || ""}</span>
+                  <span style={{ width: 52, textAlign: "right", color: t.ts, fontSize: 12 }}>{wc(b.content) || "-"}</span>
+                  <span style={{ width: 50, textAlign: "right", color: t.ts, fontSize: 12 }}>{fmtDate(b.editedAt || b.savedAt)}</span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(150px, 1fr))", gap: 12, overflowX: "auto", alignItems: "start" }}>
+              {STATUSES.map((col) => {
+                const items = dVisible.filter((b) => stOf(b) === col);
+                return (
+                  <div
+                    key={col}
+                    onDragOver={(e) => {
+                      if (dragTitle == null) return;
+                      e.preventDefault();
+                      setOverCol(col);
+                    }}
+                    onDragLeave={() => setOverCol((c) => (c === col ? null : c))}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const title = dragTitle;
+                      setDragTitle(null);
+                      setOverCol(null);
+                      if (title != null) moveItem(title, col);
+                    }}
+                    style={{ background: overCol === col ? t.hc : t.sf, border: "1px solid " + (overCol === col ? t.ac : t.bd), borderRadius: 8, padding: 10, minHeight: 220 }}
+                  >
+                    <div style={{ margin: "2px 4px 10px", display: "flex", justifyContent: "space-between" }}>
+                      {statusPill(col)}
+                      <span style={{ color: t.ts }}>{items.length}</span>
+                    </div>
+                    {items.length === 0 && <div style={{ textAlign: "center", color: t.ts, fontSize: 12, padding: "14px 0" }}>Drop a card here</div>}
+                    {items.map((b) => (
+                      <div
+                        key={b.title}
+                        draggable
+                        onDragStart={(e) => {
+                          e.dataTransfer.effectAllowed = "move";
+                          e.dataTransfer.setData("text/plain", b.title);
+                          setDragTitle(b.title);
+                        }}
+                        onDragEnd={() => {
+                          setDragTitle(null);
+                          setOverCol(null);
+                        }}
+                        onDragOver={(e) => {
+                          if (dragTitle != null && dragTitle !== b.title) e.preventDefault();
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          const title = dragTitle;
+                          setDragTitle(null);
+                          setOverCol(null);
+                          if (title != null && title !== b.title) moveItem(title, col, b.title);
+                        }}
+                        onClick={() => setDSel(b.title)}
+                        style={{ ...card, padding: 10, marginBottom: 8, cursor: "grab", opacity: dragTitle === b.title ? 0.4 : 1, borderColor: dSelected && dSelected.title === b.title ? t.ac : t.bd }}
+                      >
+                        <div style={{ marginBottom: 6 }}>{b.title}</div>
+                        <div>
+                          {b.industry && <span style={chip}>{b.industry}</span>}
+                          {b.service && <span style={chip}>{b.service}</span>}
+                        </div>
+                        <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "2px 8px", color: t.ts, fontSize: 11, marginTop: 6 }}>
+                          <span>{b.event || ""}</span>
+                          <span>
+                            {b.content ? wc(b.content) + " w" : "Not generated"} · {fmtDate(b.editedAt || b.savedAt)}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+        <div style={{ flex: "0 0 320px", maxWidth: "100%", ...card, padding: 18 }}>
+          {!dSelected ? (
+            <div style={{ color: t.ts, textAlign: "center", padding: 20 }}>Select a draft</div>
+          ) : (
+            (() => {
+              const it = dSelected;
+              const has = !!it.content;
+              const words = wc(it.content);
+              const sentences = has ? it.content.split(/[.!?]+/).filter((x) => x.trim()).length : 0;
+              const rows = [
+                ["Status", null],
+                ["Type", typeLabel(it.blogType)],
+                ["Event", it.event],
+                ["Industry", it.industry],
+                ["Service", it.service],
+                ["Region", it.region ? RL[it.region] : ""],
+              ].filter((r) => r[0] === "Status" || r[1]);
+              return (
+                <>
+                  <div style={{ fontSize: 17, fontWeight: 600, lineHeight: 1.35, marginBottom: 12 }}>{it.title}</div>
+                  <div style={{ display: "grid", gridTemplateColumns: "76px 1fr", gap: 8, color: t.ts, alignItems: "center" }}>
+                    {rows.map(([k, v]) => (
+                      <React.Fragment key={k}>
+                        <span>{k}</span>
+                        {k === "Status" ? (
+                          <select value={stOf(it)} onChange={(e) => moveItem(it.title, e.target.value)} style={{ ...inpS, width: "auto", padding: "3px 8px" }} aria-label="Status">
+                            {STATUSES.map((x) => (
+                              <option key={x}>{x}</option>
+                            ))}
+                          </select>
+                        ) : (
+                          <span style={{ color: t.tx }}>{v}</span>
+                        )}
+                      </React.Fragment>
+                    ))}
+                  </div>
+                  {has ? (
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8, margin: "14px 0" }}>
+                      {[
+                        [it.content.length.toLocaleString(), "Chars"],
+                        [words.toLocaleString(), "Words"],
+                        [sentences, "Sentences"],
+                        [Math.max(1, Math.ceil(words / 200)), "Min read"],
+                      ].map(([v, l]) => (
+                        <div key={l} style={{ background: t.ib, border: "1px solid " + t.bd, borderRadius: 6, padding: 8 }}>
+                          <b style={{ display: "block", fontSize: 15 }}>{v}</b>
+                          <span style={{ color: t.ts, fontSize: 11 }}>{l}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div style={{ border: "2px dashed " + t.bd, borderRadius: 8, padding: 18, margin: "14px 0", textAlign: "center", color: t.ts }}>
+                      <div style={{ marginBottom: 10 }}>No article generated yet.</div>
+                      <button
+                        onClick={() => {
+                          setShowBucket(false);
+                          setTab(1);
+                          openDetail(it);
+                        }}
+                        style={btnS(true)}
+                      >
+                        ✦ Generate article
+                      </button>
+                    </div>
+                  )}
+                  {it.excerpt && <div style={{ color: t.ts, fontStyle: "italic", marginBottom: 14 }}>{it.excerpt}</div>}
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
+                    <button disabled={!has} onClick={() => openFromBucket(it)} style={{ ...btnS(false), opacity: has ? 1 : 0.45 }}>
+                      Open
+                    </button>
+                    <button
+                      disabled={!has}
+                      onClick={() => {
+                        setBpSelTitle(it.title);
+                        setDView("list");
+                      }}
+                      style={{ ...btnS(false), opacity: has ? 1 : 0.45 }}
+                    >
+                      ✏️ Rewrite
+                    </button>
+                    <button disabled={!has} onClick={() => cpAll(it)} style={{ ...btnS(false), opacity: has ? 1 : 0.45 }}>
+                      {copied === "cpAll" ? "✓ Copied!" : "Copy"}
+                    </button>
+                    <button disabled={!has} onClick={() => cpHtml(it)} style={{ ...btnS(false), opacity: has ? 1 : 0.45 }}>
+                      {copied === "cpHtml" ? "✓ Copied!" : "Copy as HTML"}
+                    </button>
+                    <button disabled={!has} onClick={() => dlDoc(it)} style={{ ...btnS(false), opacity: has ? 1 : 0.45 }}>
+                      ⬇ DOC
+                    </button>
+                  </div>
+                  <div style={{ display: "flex", gap: 8, justifyContent: "space-between" }}>
+                    <button onClick={() => toggleBucket(it)} style={{ ...btnS(false), color: "#ef4444" }}>
+                      Remove
+                    </button>
+                    <button
+                      disabled={!has || stOf(it) === "Accepted"}
+                      onClick={() => moveItem(it.title, "Accepted")}
+                      style={{ padding: "7px 14px", borderRadius: 6, border: "none", background: "#16a34a", color: "#fff", fontWeight: 600, cursor: "pointer", opacity: !has || stOf(it) === "Accepted" ? 0.45 : 1 }}
+                    >
+                      ✓ Mark accepted
+                    </button>
+                  </div>
+                </>
+              );
+            })()
+          )}
+        </div>
+      </div>
+    </div>
+  );
 
   const bDraw = showBucket ? (
     <>
@@ -967,7 +1431,18 @@ const activeVoice =
           ) : (
             bucket.map((it, i) => (
               <div key={i} style={{ padding: 10, borderRadius: 8, background: t.cd, border: "1px solid " + t.bd, marginBottom: 6 }}>
-                <div onClick={() => openFromBucket(it)} style={{ cursor: "pointer", fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
+                <div
+                  onClick={() => {
+                    if (it.content) openFromBucket(it);
+                    else {
+                      setShowBucket(false);
+                      setDSel(it.title);
+                      setTab(2);
+                    }
+                  }}
+                  style={{ cursor: "pointer", fontSize: 13, fontWeight: 600, marginBottom: 4 }}
+                >
+                  {!it.content && <span style={{ color: t.ts, fontWeight: 400 }}>Idea · </span>}
                   {it.title}
                 </div>
                 <div style={{ display: "flex", gap: 4 }}>
@@ -992,106 +1467,159 @@ const activeVoice =
     </>
   ) : null;
 
-  const topBar = (
-    <div style={mx}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 18px", borderBottom: "1px solid " + t.bd, background: t.sf, flexWrap: "wrap", gap: 8 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          {view === "detail" && (
-            <Tip text={TOOLTIPS.back}>
+  const NAV_ITEMS = [
+    ["Home", 0, TOOLTIPS.home],
+    ["Generate", 1, TOOLTIPS.generate],
+    ["Drafts", 2, TOOLTIPS.blogpacked],
+    ["Char counter", 3, TOOLTIPS.counter],
+  ];
+  const draftCount = bucket.filter((b) => b.content).length;
+  const navBtn = (on) => ({
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    width: "100%",
+    padding: "7px 10px",
+    borderRadius: 6,
+    border: "none",
+    boxShadow: on ? "inset 0 0 0 1px " + t.bd : "none",
+    background: on ? t.cd : "transparent",
+    color: on ? t.tx : t.ts,
+    cursor: "pointer",
+    fontSize: 13,
+    textAlign: "left",
+    whiteSpace: "nowrap",
+    flexShrink: 0,
+  });
+
+  const sidebar = (
+    <aside className="il-side" style={{ width: 216, flexShrink: 0, background: t.sf, borderRight: "1px solid " + t.bd, display: "flex", flexDirection: "column", padding: "14px 10px", boxSizing: "border-box" }}>
+      <div className="il-logo" onClick={() => goTab(0)} title="Callbox Idea Lab" style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 4, padding: "2px 6px 16px", cursor: "pointer" }}>
+        <CallboxLogo ink={t.tx} height={30} title="Callbox" />
+        <span style={{ fontSize: 11, letterSpacing: 1.2, textTransform: "uppercase", color: t.ts }}>Idea Lab</span>
+      </div>
+      <nav className="il-nav" style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+        {NAV_ITEMS.map(([label, i, tip]) => (
+          <Tip key={i} text={tip}>
+            <button
+              onClick={() => {
+                goTab(i);
+                if (i === 2) setDStatus("All");
+              }}
+              style={navBtn(tab === i && !(i === 2 && dStatus !== "All"))}
+            >
+              <span>{label}</span>
+              {i === 2 && draftCount > 0 && <span style={{ fontSize: 12, color: t.ts }}>{draftCount}</span>}
+            </button>
+          </Tip>
+        ))}
+      </nav>
+      <div className="il-pipe" style={{ marginTop: 16, display: "flex", flexDirection: "column", gap: 2 }}>
+        <div style={{ color: t.ts, fontSize: 11, margin: "0 10px 4px" }}>Pipeline</div>
+        {STATUSES.map((st) => {
+          const on = tab === 2 && dStatus === st;
+          return (
+            <Tip key={st} text={"Show " + st + " drafts"}>
               <button
                 onClick={() => {
-                  setView("list");
-                  setSelTopic(null);
-                  setGraphics(null);
+                  goTab(2);
+                  setDStatus(st);
+                  if (dView === "list") setDView("table");
                 }}
-                style={{ padding: "6px 14px", borderRadius: 8, border: "1px solid " + t.bd, background: "transparent", color: t.tx, cursor: "pointer", fontSize: 13 }}
+                style={{ ...navBtn(on), padding: "5px 10px" }}
               >
-                ← Back
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                  <span style={{ width: 7, height: 7, borderRadius: "50%", background: STATUS_COLOR[st] }} />
+                  {st}
+                </span>
+                <span style={{ fontSize: 12, color: t.ts }}>{counts[st]}</span>
               </button>
             </Tip>
-          )}
-          <b
-            style={{ fontSize: 17, cursor: "pointer" }}
-            onClick={() => {
-              setTab(0);
-              setView("list");
-            }}
-          >
-            💡 Callbox Idea Lab
-          </b>
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          {tab === 1 && view === "list" && genMode === "event" && (
-            <Tip text={TOOLTIPS.regionselect}>
-              <select
-                value={region}
-                onChange={(e) => {
-                  setRegion(e.target.value);
-                  setSelEvent(null);
-                  setTopics([]);
-                }}
-                style={{ padding: "6px 10px", borderRadius: 8, border: "1px solid " + t.bd, background: t.ib, color: t.tx, fontSize: 13 }}
-              >
-                {Object.entries(RL).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
-              </select>
-            </Tip>
-          )}
-          <Tip text={TOOLTIPS.bucket}>
-            <button onClick={() => setShowBucket(!showBucket)} style={{ padding: "6px 14px", borderRadius: 8, border: "1px solid " + t.bd, background: "transparent", color: "#f59e0b", cursor: "pointer", fontSize: 13, fontWeight: 600 }}>
-              ⭐ {bucket.length}
-            </button>
-          </Tip>
+          );
+        })}
+      </div>
+      <div className="il-foot" style={{ marginTop: "auto", borderTop: "1px solid " + t.bd, paddingTop: 8, display: "flex", flexDirection: "column", gap: 2 }}>
+        <Tip text={TOOLTIPS.bucket}>
+          <button onClick={() => setShowBucket(!showBucket)} style={navBtn(false)}>
+            <span>Starred</span>
+            <span style={{ fontSize: 12, color: "#f59e0b", fontWeight: 600 }}>⭐ {bucket.length}</span>
+          </button>
+        </Tip>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 6px 0" }}>
+          <span style={{ width: 24, height: 24, borderRadius: "50%", background: t.bd, display: "grid", placeItems: "center", fontSize: 10, fontWeight: 600 }}>SC</span>
+          <span style={{ fontSize: 13, whiteSpace: "nowrap" }}>SEO Callbox</span>
           <Tip text={TOOLTIPS.darkmode}>
-            <button onClick={() => setDark(!isDark)} style={{ padding: "6px 14px", borderRadius: 16, border: "1px solid " + t.bd, background: t.tg, color: t.tx, cursor: "pointer", fontSize: 14 }}>
-              {isDark ? "☀" : "🌙"}
+            <button onClick={() => setDark(!isDark)} style={{ marginLeft: "auto", padding: "2px 8px", borderRadius: 5, border: "1px solid " + t.bd, background: t.ib, color: t.tx, cursor: "pointer", fontSize: 11 }}>
+              {isDark ? "Dark" : "Light"}
             </button>
           </Tip>
         </div>
+      </div>
+    </aside>
+  );
+
+  const PAGE_TITLES = ["Home", "Generate", "Drafts", "Char counter"];
+  const topBar = (
+    <div style={{ height: 48, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 20px", borderBottom: "1px solid " + t.bd, background: t.bg, gap: 8 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+        {view === "detail" && (
+          <Tip text={TOOLTIPS.back}>
+            <button
+              onClick={() => {
+                setView("list");
+                setSelTopic(null);
+                setGraphics(null);
+              }}
+              style={{ ...btnS(false), padding: "5px 12px" }}
+            >
+              ← Back
+            </button>
+          </Tip>
+        )}
+        <span style={{ fontSize: 14, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{view === "detail" ? "Generate / Article" : PAGE_TITLES[tab]}</span>
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        {tab === 1 && view === "list" && genMode === "event" && (
+          <Tip text={TOOLTIPS.regionselect}>
+            <select
+              value={region}
+              onChange={(e) => {
+                setRegion(e.target.value);
+                setSelEvent(null);
+                setTopics([]);
+              }}
+              style={{ padding: "5px 10px", borderRadius: 6, border: "1px solid " + t.bd, background: t.ib, color: t.tx, fontSize: 13 }}
+            >
+              {Object.entries(RL).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </Tip>
+        )}
       </div>
     </div>
   );
 
-  const TAB_TIPS = [TOOLTIPS.home, TOOLTIPS.generate, TOOLTIPS.blogpacked, TOOLTIPS.counter];
-  const TAB_LABELS = ["Home", "Let's Generate!", "Blog Packed", "Char Counter"];
-
-  const tabBar =
-    view !== "detail" ? (
-      <div style={mx}>
-        <div style={{ display: "flex", borderBottom: "1px solid " + t.bd, background: t.sf, padding: "0 18px", overflowX: "auto" }}>
-          {TAB_LABELS.map((l, i) => (
-            <Tip key={i} text={TAB_TIPS[i]}>
-              <button
-                onClick={() => setTab(i)}
-                style={{
-                  padding: "12px 18px",
-                  fontSize: 14,
-                  fontWeight: tab === i ? 700 : 400,
-                  color: tab === i ? t.tx : t.ts,
-                  background: "transparent",
-                  border: "none",
-                  borderBottom: tab === i ? "2px solid " + t.ac : "2px solid transparent",
-                  cursor: "pointer",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {l}
-              </button>
-            </Tip>
-          ))}
+  const shell = (body) => (
+    <div className="il-shell" style={{ display: "flex", height: "100vh", background: t.bg, color: t.tx, fontFamily: 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif', fontSize: 13 }}>
+      <style>{"@media(max-width:760px){.il-shell{flex-direction:column}.il-side{width:auto!important;flex-direction:row!important;align-items:center;overflow-x:auto;padding:8px!important;border-right:none!important;border-bottom:1px solid rgba(128,128,128,.25)}.il-logo{padding:0 8px 0 0!important}.il-nav{flex-direction:row!important}.il-pipe{display:none!important}.il-foot{margin-top:0!important;border-top:none!important;padding-top:0!important;flex-direction:row!important;margin-left:auto}}"}</style>
+      {sidebar}
+      <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
+        {topBar}
+        <div style={{ flex: 1, overflowY: "auto" }}>
+          {errBanner}
+          {body}
         </div>
       </div>
-    ) : null;
+      {bDraw}
+    </div>
+  );
 
   // ---------- Detail view ----------
   if (tab === 1 && view === "detail") {
-    return (
-      <div style={{ background: t.bg, minHeight: "100vh", color: t.tx, fontFamily: "system-ui" }}>
-        {topBar}
-        {errBanner}
+    return shell(
         <div style={{ ...mx, padding: "24px 18px" }}>
           {detailLoading ? (
             <Loader />
@@ -1107,7 +1635,7 @@ const activeVoice =
                   </Tip>
                 </div>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 14 }}>
-                  <span style={{ padding: "4px 12px", borderRadius: 6, fontSize: 12, background: t.ac, color: isDark ? "#121212" : "#fff", fontWeight: 600 }}>{selTopic.service}</span>
+                  <span style={{ padding: "4px 12px", borderRadius: 6, fontSize: 12, background: t.ac, color: "#fff", fontWeight: 600 }}>{selTopic.service}</span>
                   {selTopic.inspired_by && <span style={{ padding: "4px 12px", borderRadius: 6, fontSize: 11, background: "#6366f1", color: "#fff" }}>✨ {selTopic.inspired_by}</span>}
                   {safeArr(selTopic.industries).map((x, j) => (
                     <span key={j} style={{ padding: "4px 12px", borderRadius: 6, fontSize: 11, background: t.tb, color: t.tt }}>
@@ -1210,7 +1738,7 @@ const activeVoice =
                               )}
                               {!isCanva && g.aiPrompt && (
                                 <div style={{ position: "relative", marginTop: 6 }}>
-                                  <div style={{ fontSize: 11, color: t.ts, background: isDark ? "#1a1a1a" : "#f8f8f8", padding: "8px 40px 8px 10px", borderRadius: 6, fontFamily: "monospace", lineHeight: 1.4, border: "1px solid " + t.bd, wordBreak: "break-word" }}>
+                                  <div style={{ fontSize: 11, color: t.ts, background: t.ib, padding: "8px 40px 8px 10px", borderRadius: 6, fontFamily: "monospace", lineHeight: 1.4, border: "1px solid " + t.bd, wordBreak: "break-word" }}>
                                     <b style={{ color: t.tt }}>{"// "}</b>
                                     {g.aiPrompt}
                                   </div>
@@ -1257,300 +1785,268 @@ const activeVoice =
             )
           )}
         </div>
-        {bDraw}
-      </div>
     );
   }
 
   // ---------- Main view ----------
-  return (
-    <div style={{ background: t.bg, minHeight: "100vh", color: t.tx, fontFamily: "system-ui" }}>
-      {topBar}
-      {tabBar}
-      {errBanner}
+  return shell(
       <div style={{ ...mx, padding: 18 }}>
-        {tab === 0 && (
-          <div style={{ textAlign: "center", padding: "40px 0" }}>
-            <h1 style={{ fontSize: 28, fontWeight: 800 }}>💡 Callbox Idea Lab</h1>
-            <p style={{ fontSize: 14, color: t.ts, margin: "8px auto 28px" }}>AI-powered content suite for Callbox Inc.</p>
-            <div style={{ display: "flex", gap: 14, justifyContent: "center", flexWrap: "wrap" }}>
-              {[
-                ["🚀", "Let's Generate!", 1, TOOLTIPS.generate],
-                ["📦", "Blog Packed", 2, TOOLTIPS.blogpacked],
-                ["🔢", "Char Counter", 3, TOOLTIPS.counter],
-              ].map(([ic, l, n, tip], i) => (
-                <Tip key={i} text={tip}>
-                  <div onClick={() => setTab(n)} style={{ padding: 20, borderRadius: 12, background: t.cd, border: "1px solid " + t.bd, cursor: "pointer", textAlign: "center", width: 140 }}>
-                    <div style={{ fontSize: 26 }}>{ic}</div>
-                    <div style={{ fontSize: 14, fontWeight: 600, marginTop: 8 }}>{l}</div>
-                  </div>
-                </Tip>
-              ))}
-            </div>
-          </div>
-        )}
+        {tab === 0 && homeView}
 
-        {tab === 1 && view === "list" && (
-          <>
-            <div style={{ display: "flex", gap: 8, marginBottom: 18, flexWrap: "wrap" }}>
-              {[
-                ["event", "🎉 Event-Based", TOOLTIPS.eventbased],
-                ["custom", "✍️ Custom Topic", TOOLTIPS.custom],
-                ["abrakada", "✨ Abrakada Blog", TOOLTIPS.abrakada],
-              ].map(([k, l, tip]) => (
-                <Tip key={k} text={tip}>
-                  <button
-                    onClick={() => {
-                      setGenMode(k);
-                      setTopics([]);
-                    }}
-                    style={{ ...btnS(genMode === k), fontSize: 14, padding: "9px 18px" }}
-                  >
-                    {l}
-                  </button>
-                </Tip>
-              ))}
-            </div>
-
-            {genMode === "event" && (
-              <>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 14 }}>
-                  {events.map((ev) => {
-                    const a = selEvent?.id === ev.id;
-                    return (
-                      <Tip key={ev.id} text={"Generate topics for " + ev.name + (ev.date ? " · " + ev.date : "")}>
-                        <button
-                          onClick={() => {
-                            setSelEvent(ev);
-                            genTopics(ev);
-                          }}
-                          style={{ flexShrink: 0, padding: "8px 14px", borderRadius: 10, border: "1px solid " + (a ? "transparent" : t.bd), background: a ? t.ea : t.eb, color: a ? t.eA : t.et, cursor: "pointer", fontSize: 12, whiteSpace: "nowrap" }}
-                        >
-                          {ev.icon} {ev.name}
-                        </button>
-                      </Tip>
-                    );
-                  })}
-                </div>
-                <div style={{ display: "flex", gap: 10, marginBottom: 16, flexWrap: "wrap" }}>
-                  <div>
-                    <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4, color: t.ts }}>Industry</label>
-                    <Tip text={TOOLTIPS.industry}>
-                      <select value={industry} onChange={(e) => setIndustry(e.target.value)} style={{ ...inpS, width: "auto" }}>
-                        {IND.map((i) => (
-                          <option key={i}>{i}</option>
-                        ))}
-                      </select>
-                    </Tip>
-                  </div>
-                  <div>
-                    <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4, color: t.ts }}>Service</label>
-                    <Tip text={TOOLTIPS.service}>
-                      <select value={service} onChange={(e) => setService(e.target.value)} style={{ ...inpS, width: "auto" }}>
-                        {SVC.map((s) => (
-                          <option key={s}>{s}</option>
-                        ))}
-                      </select>
-                    </Tip>
-                  </div>
-                  {btSel}
-                  {selEvent && (
-                    <div style={{ display: "flex", alignItems: "flex-end" }}>
-                      <Tip text={TOOLTIPS.regenerate}>
-                        <button onClick={() => genTopics(selEvent)} disabled={loading} style={{ ...btnS(true), opacity: loading ? 0.6 : 1 }}>
-                          Regenerate
-                        </button>
-                      </Tip>
-                    </div>
-                  )}
-                </div>
-                <ApprovedFactsEditor facts={approvedFacts} setFacts={setApprovedFacts} t={t} />
-                {!selEvent && !loading && topics.length === 0 && (
-                  <div style={{ padding: 40, borderRadius: 12, border: "2px dashed " + t.bd, textAlign: "center" }}>
-                    <div style={{ fontSize: 32, marginBottom: 10 }}>📅</div>
-                    <div style={{ fontSize: 15, fontWeight: 600 }}>Pick an event above</div>
-                  </div>
-                )}
-              </>
-            )}
-
-            {genMode === "custom" && (
-              <div style={{ padding: 22, borderRadius: 12, background: t.cd, border: "1px solid " + t.bd }}>
-                <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 16 }}>✍️ Custom Topic</div>
-                {[
-                  ["Blog Title *", customTitle, setCustomTitle, "e.g. How AI Transforms B2B Lead Gen"],
-                  ["Primary Keyword *", customPK, setCustomPK, "e.g. AI lead generation"],
-                  ["Secondary Keywords", customSK, setCustomSK, "e.g. B2B marketing, sales"],
-                ].map(([l, v, fn, ph], i) => (
-                  <div key={i} style={{ marginBottom: 14 }}>
-                    <label style={{ fontSize: 13, fontWeight: 600, display: "block", marginBottom: 5 }}>{l}</label>
-                    <input value={v} onChange={(e) => fn(e.target.value)} placeholder={ph} style={inpS} />
-                  </div>
-                ))}
-                <div style={{ marginBottom: 14 }}>
-                  <label style={{ fontSize: 13, fontWeight: 600, display: "block", marginBottom: 5 }}>Category</label>
-                  <select value={customCat} onChange={(e) => setCustomCat(e.target.value)} style={inpS}>
-                    {CATS.map((c) => (
-                      <option key={c}>{c}</option>
+        {tab === 1 && view === "list" && (() => {
+          const lbl = { fontSize: 12, color: t.ts, display: "block", marginBottom: 4 };
+          const busy = loading || abLoading || customLoading;
+          const evDate = (d) => {
+            const at = Date.parse((d || "").slice(0, 10));
+            return at ? new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : "";
+          };
+          const indSvc = (ind, setInd, svc, setSvc) => (
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 14 }}>
+              <div>
+                <label style={lbl}>Industry</label>
+                <Tip block text={TOOLTIPS.industry}>
+                  <select value={ind} onChange={(e) => setInd(e.target.value)} style={inpS}>
+                    {IND.map((i) => (
+                      <option key={i}>{i}</option>
                     ))}
                   </select>
+                </Tip>
+              </div>
+              <div>
+                <label style={lbl}>Service</label>
+                <Tip block text={TOOLTIPS.service}>
+                  <select value={svc} onChange={(e) => setSvc(e.target.value)} style={inpS}>
+                    {SVC.map((x) => (
+                      <option key={x}>{x}</option>
+                    ))}
+                  </select>
+                </Tip>
+              </div>
+            </div>
+          );
+          const genBtn = (label, onClick, disabled, tip) => (
+            <Tip block text={tip}>
+              <button onClick={onClick} disabled={disabled} style={{ ...btnS(true), width: "100%", padding: "10px 16px", fontSize: 14, marginTop: 4, opacity: disabled ? 0.5 : 1, cursor: disabled ? "not-allowed" : "pointer" }}>
+                {label}
+              </button>
+            </Tip>
+          );
+          const emptyMsg =
+            genMode === "event" ? ["📅", "Pick an event, then generate topic ideas"] : genMode === "custom" ? ["✍️", "Fill in the title and primary keyword, then generate the full article"] : ["✨", "Press Abrakada! for trend-inspired topic ideas"];
+          return (
+            <div style={{ display: "flex", gap: 20, alignItems: "flex-start", flexWrap: "wrap" }}>
+              <div style={{ ...card, flex: "0 0 340px", maxWidth: "100%", padding: 16, boxSizing: "border-box" }}>
+                <div style={{ display: "flex", background: t.ib, border: "1px solid " + t.bd, borderRadius: 6, padding: 2, marginBottom: 16 }}>
+                  {[
+                    ["event", "Event-based", TOOLTIPS.eventbased],
+                    ["custom", "Custom topic", TOOLTIPS.custom],
+                    ["abrakada", "Abrakada", TOOLTIPS.abrakada],
+                  ].map(([k, l, tip]) => (
+                    <Tip key={k} text={tip}>
+                      <button
+                        onClick={() => {
+                          setGenMode(k);
+                          setTopics([]);
+                        }}
+                        style={{ flex: 1, border: "none", borderRadius: 4, padding: "6px 10px", cursor: "pointer", fontSize: 12, whiteSpace: "nowrap", background: genMode === k ? t.cd : "transparent", color: genMode === k ? t.tx : t.ts, boxShadow: genMode === k ? "0 0 0 1px " + t.bd : "none" }}
+                      >
+                        {l}
+                      </button>
+                    </Tip>
+                  ))}
                 </div>
-                <div style={{ marginBottom: 18 }}>{btSel}</div>
-                <div style={{ marginBottom: 14 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-                    <label htmlFor="custom-facts" style={{ fontSize: 13, fontWeight: 600 }}>
-                      Facts and sources to use (optional)
-                    </label>
-                    <button
-                      type="button"
-                      onClick={runScoutClaims}
-                      disabled={scoutLoading || (!customTitle.trim() && !customPK.trim())}
-                      style={{
-                        padding: "4px 12px",
-                        borderRadius: 6,
-                        border: "1px solid " + t.bd,
-                        background: t.sf,
-                        color: t.tx,
-                        cursor: scoutLoading || (!customTitle.trim() && !customPK.trim()) ? "default" : "pointer",
-                        fontSize: 12,
-                        fontWeight: 600,
-                        opacity: scoutLoading || (!customTitle.trim() && !customPK.trim()) ? 0.5 : 1,
-                      }}
-                    >
-                      {scoutLoading ? "🔍 Scouting live sources..." : "🔍 Scout Web Research"}
-                    </button>
-                  </div>
-                  {scoutedClaims.length > 0 && (
-                    <div style={{ marginBottom: 10, padding: 12, borderRadius: 8, background: t.tb, border: "1px solid " + t.bd }}>
-                      <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 8, color: t.ac }}>
-                        💡 You can also use these verified claims:
+
+                {genMode === "event" && (
+                  <>
+                    <div style={{ marginBottom: 14 }}>
+                      <label style={lbl}>Event · {RL[region]}</label>
+                      <select
+                        value={selEvent ? selEvent.id : ""}
+                        onChange={(e) => {
+                          setSelEvent(events.find((ev) => ev.id === e.target.value) || null);
+                          setTopics([]);
+                        }}
+                        style={inpS}
+                      >
+                        <option value="">Pick an event…</option>
+                        {events.map((ev) => (
+                          <option key={ev.id} value={ev.id}>
+                            {ev.icon} {ev.name} · {evDate(ev.date)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    {indSvc(industry, setIndustry, service, setService)}
+                    <div style={{ marginBottom: 14 }}>{btSel}</div>
+                    <ApprovedFactsEditor facts={approvedFacts} setFacts={setApprovedFacts} t={t} />
+                    {genBtn(loading ? "Generating…" : topics.length ? "✦ Regenerate topic ideas" : "✦ Generate topic ideas", () => genTopics(selEvent), !selEvent || busy, selEvent ? TOOLTIPS.regenerate : "Pick an event first")}
+                  </>
+                )}
+
+                {genMode === "custom" && (
+                  <>
+                    {[
+                      ["Blog Title *", customTitle, setCustomTitle, "e.g. How AI Transforms B2B Lead Gen"],
+                      ["Primary Keyword *", customPK, setCustomPK, "e.g. AI lead generation"],
+                      ["Secondary Keywords", customSK, setCustomSK, "e.g. B2B marketing, sales"],
+                    ].map(([l, v, fn, ph], i) => (
+                      <div key={i} style={{ marginBottom: 12 }}>
+                        <label style={lbl}>{l}</label>
+                        <input value={v} onChange={(e) => fn(e.target.value)} placeholder={ph} style={inpS} />
                       </div>
-                      {scoutedClaims.map((sc, i) => (
-                        <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 6, fontSize: 12 }}>
-                          <div style={{ flex: 1 }}>
-                            <span>&bull; "{sc.claim}"</span>{" "}
-                            <b style={{ color: t.ts }}>({sc.source}, {sc.year})</b>{" "}
-                            {sc.url && (
-                              <a href={sc.url} target="_blank" rel="noopener noreferrer" style={{ color: "#38bdf8", textDecoration: "underline" }}>
-                                [source]
-                              </a>
-                            )}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => addScoutedClaim(sc)}
-                            style={{ padding: "3px 8px", borderRadius: 4, border: "1px solid " + t.bd, background: t.sf, color: t.tx, cursor: "pointer", fontSize: 11, whiteSpace: "nowrap" }}
-                          >
-                            + Use Claim
-                          </button>
+                    ))}
+                    <div style={{ marginBottom: 12 }}>
+                      <label style={lbl}>Category</label>
+                      <select value={customCat} onChange={(e) => setCustomCat(e.target.value)} style={inpS}>
+                        {CATS.map((c) => (
+                          <option key={c}>{c}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div style={{ marginBottom: 12 }}>{btSel}</div>
+                    <div style={{ marginBottom: 12 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 6, flexWrap: "wrap" }}>
+                        <label htmlFor="custom-facts" style={{ ...lbl, marginBottom: 0 }}>
+                          Facts and sources to use (optional)
+                        </label>
+                        <button
+                          type="button"
+                          onClick={runScoutClaims}
+                          disabled={scoutLoading || (!customTitle.trim() && !customPK.trim())}
+                          style={{ ...btnS(false), fontSize: 12, padding: "3px 10px", opacity: scoutLoading || (!customTitle.trim() && !customPK.trim()) ? 0.5 : 1, cursor: scoutLoading || (!customTitle.trim() && !customPK.trim()) ? "default" : "pointer" }}
+                        >
+                          {scoutLoading ? "🔍 Scouting live sources..." : "🔍 Scout Web Research"}
+                        </button>
+                      </div>
+                      {scoutedClaims.length > 0 && (
+                        <div style={{ marginBottom: 10, padding: 12, borderRadius: 8, background: t.tb, border: "1px solid " + t.bd }}>
+                          <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 8, color: t.ac }}>💡 You can also use these verified claims:</div>
+                          {scoutedClaims.map((sc, i) => (
+                            <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 6, fontSize: 12 }}>
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <span>&bull; &ldquo;{sc.claim}&rdquo;</span>{" "}
+                                <b style={{ color: t.ts }}>
+                                  ({sc.source}, {sc.year})
+                                </b>{" "}
+                                {sc.url && (
+                                  <a href={sc.url} target="_blank" rel="noopener noreferrer" style={{ color: "#38bdf8", textDecoration: "underline" }}>
+                                    [source]
+                                  </a>
+                                )}
+                              </div>
+                              <button type="button" onClick={() => addScoutedClaim(sc)} style={{ ...btnS(false), padding: "3px 8px", fontSize: 11, whiteSpace: "nowrap" }}>
+                                + Use Claim
+                              </button>
+                            </div>
+                          ))}
                         </div>
+                      )}
+                      <textarea
+                        id="custom-facts"
+                        value={customFacts}
+                        maxLength={MAX_USER_FACTS}
+                        onChange={(e) => setCustomFacts(e.target.value)}
+                        rows={4}
+                        placeholder={"One per line, with source and year. e.g. 2025 Forrester report (https://...): 68% of buyers prefer ..."}
+                        style={{ ...inpS, resize: "vertical", fontFamily: "inherit" }}
+                      />
+                      <div style={{ fontSize: 12, color: t.ts, marginTop: 4 }}>
+                        Cited exactly as written. {customFacts.length}/{MAX_USER_FACTS}
+                      </div>
+                    </div>
+                    <ApprovedFactsEditor facts={approvedFacts} setFacts={setApprovedFacts} t={t} />
+                    {genBtn(customLoading ? "Generating…" : "✦ Generate article", genCustom, !customTitle.trim() || !customPK.trim() || customLoading, "Generate the full article using your inputs")}
+                  </>
+                )}
+
+                {genMode === "abrakada" && (
+                  <>
+                    <div style={{ fontSize: 12, color: t.ts, background: t.tb, borderRadius: 6, padding: "8px 10px", marginBottom: 14 }}>Inspired by Neil Patel, Moz, Search Engine Land, Semrush Blog, Ahrefs Blog, and Backlinko.</div>
+                    {indSvc(abInd, setAbInd, abSvc, setAbSvc)}
+                    <div style={{ marginBottom: 14 }}>{btSel}</div>
+                    <ApprovedFactsEditor facts={approvedFacts} setFacts={setApprovedFacts} t={t} />
+                    {genBtn(abLoading ? "✨ Conjuring…" : "✨ Abrakada!", genAbrakada, abLoading, TOOLTIPS.abrakada)}
+                  </>
+                )}
+              </div>
+
+              <div style={{ flex: "1 1 420px", minWidth: 0 }}>
+                {(loading || abLoading) && <Loader />}
+
+                {!loading && !abLoading && topics.length === 0 && (
+                  <div style={{ padding: 50, borderRadius: 12, border: "2px dashed " + t.bd, textAlign: "center", color: t.ts }}>
+                    <div style={{ fontSize: 30, marginBottom: 10 }}>{emptyMsg[0]}</div>
+                    <div style={{ fontSize: 14, fontWeight: 600, color: t.tx }}>{emptyMsg[1]}</div>
+                  </div>
+                )}
+
+                {!loading && !abLoading && topics.length > 0 && (
+                  <>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12, gap: 8 }}>
+                      <span style={{ color: t.ts }}>
+                        {topics.length} topic ideas{genMode === "event" && selEvent ? " for " + selEvent.name : ""} · click one to generate the full article
+                      </span>
+                    </div>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                      {topics.map((tp, i) => (
+                        <Tip key={i} text="Click to generate the full article">
+                          <div
+                            onClick={() => openDetail(tp)}
+                            style={{ padding: 18, borderRadius: 8, background: t.cd, border: "1px solid " + t.bd, cursor: "pointer", width: "100%", boxSizing: "border-box" }}
+                            onMouseEnter={(e) => {
+                              e.currentTarget.style.background = t.hc;
+                              e.currentTarget.style.borderColor = t.ac;
+                            }}
+                            onMouseLeave={(e) => {
+                              e.currentTarget.style.background = t.cd;
+                              e.currentTarget.style.borderColor = t.bd;
+                            }}
+                          >
+                            <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 6 }}>{tp.title}</div>
+                            <div style={{ fontSize: 13, color: t.ts, marginBottom: 10 }}>{tp.hook}</div>
+                            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                              <span style={{ padding: "4px 10px", borderRadius: 6, fontSize: 11, fontWeight: 600, background: t.ac, color: "#fff" }}>{tp.service}</span>
+                              {tp.inspired_by && <span style={{ padding: "4px 10px", borderRadius: 6, fontSize: 11, background: "#6366f1", color: "#fff" }}>✨ {tp.inspired_by}</span>}
+                              {safeArr(tp.industries).map((x, j) => (
+                                <span key={j} style={{ padding: "4px 10px", borderRadius: 6, fontSize: 11, background: t.tb, color: t.tt }}>
+                                  {x}
+                                </span>
+                              ))}
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  saveIdea(tp);
+                                }}
+                                disabled={inBucket(tp.title)}
+                                title="Save this topic to Drafts as an idea, without generating the article"
+                                style={{ ...btnS(false), marginLeft: "auto", fontSize: 11, padding: "3px 10px", opacity: inBucket(tp.title) ? 0.6 : 1, cursor: inBucket(tp.title) ? "default" : "pointer" }}
+                              >
+                                {inBucket(tp.title) ? "✓ Saved" : "☆ Save as idea"}
+                              </button>
+                            </div>
+                          </div>
+                        </Tip>
                       ))}
                     </div>
-                  )}
-                  <textarea
-                    id="custom-facts"
-                    value={customFacts}
-                    maxLength={MAX_USER_FACTS}
-                    onChange={(e) => setCustomFacts(e.target.value)}
-                    rows={5}
-                    placeholder={"One per line, with source and year. e.g. 2025 Forrester report (https://...): 68% of buyers prefer ..."}
-                    style={{ ...inpS, resize: "vertical", fontFamily: "inherit" }}
-                  />
-                  <div style={{ fontSize: 12, color: t.ts, marginTop: 4 }}>
-                    Cited exactly as written. {customFacts.length}/{MAX_USER_FACTS}
-                  </div>
-                </div>
-                <ApprovedFactsEditor facts={approvedFacts} setFacts={setApprovedFacts} t={t} />
-                <Tip text="Generate the full article using your inputs">
-                  <button
-                    onClick={genCustom}
-                    disabled={!customTitle.trim() || !customPK.trim() || customLoading}
-                    style={{ ...btnS(true), fontSize: 14, padding: "10px 28px", opacity: !customTitle.trim() || !customPK.trim() || customLoading ? 0.5 : 1 }}
-                  >
-                    {customLoading ? "Generating..." : "Generate"}
-                  </button>
-                </Tip>
+                  </>
+                )}
               </div>
-            )}
-
-            {genMode === "abrakada" && (
-              <div style={{ padding: 22, borderRadius: 12, background: t.cd, border: "1px solid " + t.bd }}>
-                <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>✨ Abrakada Blog</div>
-                <div style={{ fontSize: 13, color: t.ts, marginBottom: 16 }}>Inspired by Neil Patel, Moz, Search Engine Land, Semrush Blog, Ahrefs Blog, and Backlinko.</div>
-                <div style={{ display: "flex", gap: 10, marginBottom: 16, flexWrap: "wrap" }}>
-                  <div>
-                    <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Industry</label>
-                    <Tip text={TOOLTIPS.industry}>
-                      <select value={abInd} onChange={(e) => setAbInd(e.target.value)} style={{ ...inpS, width: "auto" }}>
-                        {IND.map((i) => (
-                          <option key={i}>{i}</option>
-                        ))}
-                      </select>
-                    </Tip>
-                  </div>
-                  <div>
-                    <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Service</label>
-                    <Tip text={TOOLTIPS.service}>
-                      <select value={abSvc} onChange={(e) => setAbSvc(e.target.value)} style={{ ...inpS, width: "auto" }}>
-                        {SVC.map((s) => (
-                          <option key={s}>{s}</option>
-                        ))}
-                      </select>
-                    </Tip>
-                  </div>
-                  {btSel}
-                </div>
-                <ApprovedFactsEditor facts={approvedFacts} setFacts={setApprovedFacts} t={t} />
-                <Tip text={TOOLTIPS.abrakada}>
-                  <button onClick={genAbrakada} disabled={abLoading} style={{ ...btnS(true), fontSize: 14, padding: "10px 28px", opacity: abLoading ? 0.5 : 1 }}>
-                    {abLoading ? "✨ Conjuring..." : "✨ Abrakada!"}
-                  </button>
-                </Tip>
-              </div>
-            )}
-
-            {(loading || abLoading) && (
-              <div style={{ marginTop: 18 }}>
-                <Loader />
-              </div>
-            )}
-
-            {!loading && !abLoading && topics.length > 0 && (
-              <div style={{ marginTop: 18, display: "flex", flexDirection: "column", gap: 12 }}>
-                {topics.map((tp, i) => (
-                  <Tip key={i} text="Click to generate the full article">
-                    <div
-                      onClick={() => openDetail(tp)}
-                      style={{ padding: 18, borderRadius: 12, background: t.cd, border: "1px solid " + t.bd, cursor: "pointer", width: "100%", boxSizing: "border-box" }}
-                      onMouseEnter={(e) => {
-                        e.currentTarget.style.background = t.hc;
-                      }}
-                      onMouseLeave={(e) => {
-                        e.currentTarget.style.background = t.cd;
-                      }}
-                    >
-                      <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 6 }}>{tp.title}</div>
-                      <div style={{ fontSize: 13, color: t.ts, marginBottom: 10 }}>{tp.hook}</div>
-                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                        <span style={{ padding: "4px 10px", borderRadius: 6, fontSize: 11, fontWeight: 600, background: t.ac, color: isDark ? "#121212" : "#fff" }}>{tp.service}</span>
-                        {tp.inspired_by && <span style={{ padding: "4px 10px", borderRadius: 6, fontSize: 11, background: "#6366f1", color: "#fff" }}>✨ {tp.inspired_by}</span>}
-                        {safeArr(tp.industries).map((x, j) => (
-                          <span key={j} style={{ padding: "4px 10px", borderRadius: 6, fontSize: 11, background: t.tb, color: t.tt }}>
-                            {x}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  </Tip>
-                ))}
-              </div>
-            )}
-          </>
-        )}
+            </div>
+          );
+        })()}
 
         {tab === 2 && (
           <div>
-            <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 16 }}>📦 Blog Packed</div>
+            <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 14, flexWrap: "wrap" }}>
+              <b style={{ fontSize: 18 }}>Drafts · {bucket.length}</b>
+              <div style={{ display: "flex", background: t.ib, border: "1px solid " + t.bd, borderRadius: 6, padding: 2 }}>
+                {[["table", "Table"], ["board", "Board"], ["list", "List + rewrite"]].map(([k, l]) => (
+                  <button key={k} onClick={() => setDView(k)} style={{ border: "none", borderRadius: 4, padding: "5px 12px", cursor: "pointer", fontSize: 12, background: dView === k ? t.cd : "transparent", color: dView === k ? t.tx : t.ts, boxShadow: dView === k ? "0 0 0 1px " + t.bd : "none" }}>
+                    {l}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginBottom: 14 }}>
               <span style={{ fontSize: 12, color: t.ts, marginRight: "auto" }}>
                 Saved in this browser only · {bucket.length} {bucket.length === 1 ? "draft" : "drafts"}
@@ -1578,7 +2074,7 @@ const activeVoice =
                 Clear all
               </button>
             </div>
-            {!bucket.filter((b) => b.content).length ? (
+            {dView !== "list" ? draftsBrowse : !bucket.filter((b) => b.content).length ? (
               <div style={{ textAlign: "center", padding: 40, color: t.ts, border: "2px dashed " + t.bd, borderRadius: 12 }}>
                 {"⭐ No articles yet. Generate one in \"Let's Generate!\""}
               </div>
@@ -1784,53 +2280,129 @@ const activeVoice =
           </div>
         )}
 
-        {tab === 3 && (
-          <div>
-            <b style={{ fontSize: 16 }}>�� Character Counter</b>
-            <div style={{ display: "flex", gap: 10, margin: "14px 0" }}>
-              {[
-                ["Characters", cStats.c, "Total number of characters"],
-                ["Words", cStats.w, "Total word count"],
-                ["Sentences", cStats.s, "Estimated sentence count"],
-                ["~Min Read", cStats.r, "Estimated reading time in minutes"],
-              ].map(([l, v, tip], i) => (
-                <Tip key={i} text={tip}>
-                  <div style={{ padding: 14, borderRadius: 10, background: t.cd, border: "1px solid " + t.bd, textAlign: "center", flex: 1, cursor: "default" }}>
-                    <div style={{ fontSize: 22, fontWeight: 700, color: t.ac }}>{v}</div>
-                    <div style={{ fontSize: 12, color: t.ts }}>{l}</div>
-                  </div>
-                </Tip>
-              ))}
-            </div>
-            {bucket.filter((b) => b.content).length > 0 && (
-              <div style={{ marginBottom: 12 }}>
-                <label style={{ fontSize: 13, fontWeight: 600, display: "block", marginBottom: 5 }}>Load from Bucket</label>
-                <Tip text="Load a saved article into the counter">
-                  <select
-                    onChange={(e) => {
-                      const it = bucket.find((b) => b.title === e.target.value);
-                      if (it) setCounterText(it.content || "");
-                    }}
-                    style={inpS}
-                    defaultValue=""
-                  >
-                    <option value="">-- Select --</option>
-                    {bucket
-                      .filter((b) => b.content)
-                      .map((b, i) => (
-                        <option key={i} value={b.title}>
-                          {b.title}
-                        </option>
-                      ))}
-                  </select>
-                </Tip>
+        {tab === 3 && (() => {
+          const GREEN = "#22c55e";
+          const AMBER = "#f5a524";
+          const RED = "#ef4444";
+          const rangeStatus = (v, lo, hi) => (!v ? ["", t.ts] : v > hi ? ["Over limit", RED] : v < lo ? ["Short", AMBER] : ["Optimal", GREEN]);
+          const capStatus = (v, max) => (!v ? ["", t.ts] : v > max ? ["Over limit", RED] : v > max * 0.9 ? ["Near limit", AMBER] : ["Good", GREEN]);
+          const wordStatus = !cStats.w ? ["", t.ts] : cStats.w > bt.max ? ["Over target", RED] : cStats.w < bt.min ? ["Under target", AMBER] : ["Within target", GREEN];
+          const limits = [
+            ["SEO meta title", counterMeta.length, 60, "chars", rangeStatus(counterMeta.length, 50, 60)],
+            ["SEO meta description", counterDesc.length, 160, "chars", rangeStatus(counterDesc.length, 140, 160)],
+            ["Blog words (" + bt.label + ", " + bt.min + "-" + bt.max + ")", cStats.w, bt.max, "w", wordStatus],
+            ["LinkedIn post", cStats.c, 3000, "chars", capStatus(cStats.c, 3000)],
+            ["X / Twitter post", cStats.c, 280, "chars", capStatus(cStats.c, 280)],
+            ["Cold email subject (first line)", cExtra.firstLine, 50, "chars", capStatus(cExtra.firstLine, 50)],
+          ];
+          const grade = cExtra.grade;
+          const stats = [
+            ["Characters", cStats.c, "with spaces", "Total number of characters"],
+            ["Words", cStats.w, "", "Total word count"],
+            ["Sentences", cStats.s, cStats.s ? "avg " + Math.round(cStats.w / cStats.s) + " words" : "", "Estimated sentence count"],
+            ["Paragraphs", cStats.p, "", "Blocks separated by a blank line"],
+            ["~Min read", cStats.r, "at 200 wpm", "Estimated reading time in minutes"],
+          ];
+          return (
+            <div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 12, marginBottom: 16 }}>
+                {stats.map(([l, v, sub, tip]) => (
+                  <Tip block key={l} text={tip}>
+                    <div style={{ ...card, padding: "12px 14px", cursor: "default", flex: 1 }}>
+                      <div style={{ fontSize: 12, color: t.ts }}>{l}</div>
+                      <div style={{ fontSize: 24, fontWeight: 600, margin: "2px 0" }}>{v.toLocaleString()}</div>
+                      <div style={{ fontSize: 11, color: t.ts, minHeight: 15 }}>{sub}</div>
+                    </div>
+                  </Tip>
+                ))}
               </div>
-            )}
-            <textarea value={counterText} onChange={(e) => setCounterText(e.target.value)} placeholder="Paste content here..." style={{ ...inpS, minHeight: 220, resize: "vertical", lineHeight: 1.7 }} />
-          </div>
-        )}
+              <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-start" }}>
+                <div style={{ ...card, flex: "2 1 460px", padding: 16, minWidth: 0 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, gap: 8, flexWrap: "wrap" }}>
+                    <b>Content & SEO copy</b>
+                    <button onClick={() => copyText(counterText, setCopied, "counterCopy")} disabled={!counterText} style={{ ...btnS(false), fontSize: 12, padding: "4px 10px", opacity: counterText ? 1 : 0.5 }}>
+                      {copied === "counterCopy" ? "✓ Copied!" : "Copy text"}
+                    </button>
+                  </div>
+                  {bucket.filter((b) => b.content).length > 0 && (
+                    <div style={{ marginBottom: 12 }}>
+                      <label style={{ fontSize: 12, color: t.ts, display: "block", marginBottom: 4 }}>Load from Bucket</label>
+                      <Tip text="Load a saved article into the counter">
+                        <select
+                          onChange={(e) => {
+                            const it = bucket.find((b) => b.title === e.target.value);
+                            if (it) {
+                              setCounterText(it.content || "");
+                              setCounterMeta(it.meta_title || "");
+                              setCounterDesc(it.meta_description || "");
+                            }
+                          }}
+                          style={inpS}
+                          defaultValue=""
+                        >
+                          <option value="">-- Select --</option>
+                          {bucket
+                            .filter((b) => b.content)
+                            .map((b, i) => (
+                              <option key={i} value={b.title}>
+                                {b.title}
+                              </option>
+                            ))}
+                        </select>
+                      </Tip>
+                    </div>
+                  )}
+                  <textarea value={counterText} onChange={(e) => setCounterText(e.target.value)} placeholder="Paste content here..." style={{ ...inpS, minHeight: 260, resize: "vertical", lineHeight: 1.7 }} />
+                  <div style={{ marginTop: 12 }}>
+                    <label style={{ fontSize: 12, color: t.ts, display: "block", marginBottom: 4 }}>Meta title ({counterMeta.length} / 60 chars)</label>
+                    <input value={counterMeta} onChange={(e) => setCounterMeta(e.target.value)} style={inpS} />
+                  </div>
+                  <div style={{ marginTop: 12 }}>
+                    <label style={{ fontSize: 12, color: t.ts, display: "block", marginBottom: 4 }}>Meta description ({counterDesc.length} / 160 chars)</label>
+                    <textarea value={counterDesc} onChange={(e) => setCounterDesc(e.target.value)} rows={2} style={{ ...inpS, resize: "vertical", fontFamily: "inherit" }} />
+                  </div>
+                </div>
+                <div style={{ ...card, flex: "1 1 300px", padding: 16, minWidth: 0 }}>
+                  <b>SEO & platform limits</b>
+                  <div style={{ marginTop: 14 }}>
+                    {limits.map(([label, v, max, unit, [txt, col]]) => (
+                      <div key={label} style={{ marginBottom: 14 }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                          <span>{label}</span>
+                          <span style={{ color: t.ts, whiteSpace: "nowrap" }}>
+                            {v.toLocaleString()} / {max.toLocaleString()} {unit}
+                          </span>
+                        </div>
+                        <div style={{ height: 6, borderRadius: 3, background: t.bd, margin: "6px 0 2px", overflow: "hidden" }}>
+                          <div style={{ height: "100%", width: Math.min(100, (v / max) * 100) + "%", background: col }} />
+                        </div>
+                        <div style={{ fontSize: 11, color: col, minHeight: 14 }}>{txt}</div>
+                      </div>
+                    ))}
+                  </div>
+                  <b style={{ display: "block", margin: "6px 0 8px" }}>Top keywords & density</b>
+                  <div style={{ marginBottom: 14 }}>
+                    {cExtra.keywords.length === 0 ? (
+                      <span style={{ color: t.ts, fontSize: 12 }}>Add text to see keywords</span>
+                    ) : (
+                      cExtra.keywords.map((k) => (
+                        <span key={k.k} style={{ display: "inline-block", padding: "2px 9px", borderRadius: 5, fontSize: 11, background: t.ib, border: "1px solid " + t.bd, color: t.ts, margin: "0 4px 4px 0" }}>
+                          {k.k} · {k.n} ({k.pct.toFixed(1)}%)
+                        </span>
+                      ))
+                    )}
+                  </div>
+                  <div style={{ background: t.ib, border: "1px solid " + t.bd, borderRadius: 8, padding: 12, fontSize: 12 }}>
+                    <b>Readability (estimate)</b>
+                    <div style={{ color: t.ts, marginTop: 4 }}>
+                      {grade == null ? "Appears once you add text." : "Flesch-Kincaid grade " + grade.toFixed(1) + ", from sentence length and syllables."}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
       </div>
-      {bDraw}
-    </div>
   );
 }
