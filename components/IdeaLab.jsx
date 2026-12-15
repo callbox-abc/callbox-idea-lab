@@ -16,6 +16,7 @@ import { parseJSON } from "../lib/parseJSON";
 import { MAX_ATTEMPTS, validateArticle, repairPrompt, clampMeta, failureSummary, wordDistance, guardRegressions } from "../lib/postCheck";
 import { normalizeContent } from "../lib/normalizeContent";
 import { stripDashes } from "../lib/textClean";
+import { metaTableHtml } from "../lib/articleDoc";
 import { extractSections, buildGraphicsPrompt, normalizePlan, resolveSlots, withImagePlaceholders, altTextList, imageSheet, TOOL_LABEL, layoutFamily, LAYOUT_FAMILIES, slug } from "../lib/graphicsPlan";
 
 const YEAR = new Date().getFullYear();
@@ -794,42 +795,7 @@ const activeVoice = voiceFor(blogType, approvedFacts);
   // Placeholders are added to the exported copy only when the checkbox is on; otherwise the content is untouched.
   const exportContent = (tp) => (includeImgPh && Array.isArray(tp.graphics) && tp.graphics.length ? withImagePlaceholders(tp.content || "", tp.graphics) : tp.content || "");
 
-  const metaTableHtml = (tp) => {
-    if (!tp) return "";
-    const title = escHtml(stripDashes(tp.title || ""));
-    const slg = escHtml(tp.slug || slug(tp.primaryKeyword || tp.primary_keyword || tp.title || "article"));
-    const mTitle = escHtml(stripDashes(tp.meta_title || ""));
-    const mDesc = escHtml(stripDashes(tp.meta_description || ""));
-    const pKw = escHtml(stripDashes(tp.primaryKeyword || tp.primary_keyword || ""));
-    const fam = layoutFamily(tp.title, slg, tp.blogType);
-    const featLayout = escHtml(fam + " (" + (LAYOUT_FAMILIES[fam] || "layout") + ")");
-
-    let inlineLayouts = "checklist, steps";
-    if (Array.isArray(tp.graphics) && tp.graphics.length) {
-      const inlines = tp.graphics.filter((g) => g.slot === "inline").map((g) => g.type || g.tool);
-      if (inlines.length) inlineLayouts = inlines.join(", ");
-    } else if (tp.blogType === "strategy") {
-      inlineLayouts = "checklist (vetting criteria), steps (4-week multichannel cadence)";
-    } else if (tp.blogType === "howto") {
-      inlineLayouts = "steps (process sequence), checklist (implementation criteria)";
-    } else if (tp.blogType === "listicle") {
-      inlineLayouts = "roundup table (peer matrix), checklist (selection criteria)";
-    } else {
-      inlineLayouts = "checklist (evaluation criteria), pillars (core architecture)";
-    }
-
-    return (
-      "<table border='1' cellpadding='6' cellspacing='0' style='border-collapse:collapse;width:100%;margin:14px 0;font-family:Arial,sans-serif;font-size:11pt'>\n" +
-      "  <tr><td style='width:24%;background:#f3f3f3'><b>H1</b></td><td>" + title + "</td></tr>\n" +
-      "  <tr><td style='background:#f3f3f3'><b>Slug</b></td><td>" + slg + "</td></tr>\n" +
-      "  <tr><td style='background:#f3f3f3'><b>Meta Title</b></td><td>" + mTitle + "</td></tr>\n" +
-      "  <tr><td style='background:#f3f3f3'><b>Meta Description</b></td><td>" + mDesc + "</td></tr>\n" +
-      "  <tr><td style='background:#f3f3f3'><b>Primary Keyword</b></td><td>" + pKw + "</td></tr>\n" +
-      "  <tr><td style='background:#f3f3f3'><b>Featured Graphic Layout</b></td><td>" + featLayout + "</td></tr>\n" +
-      "  <tr><td style='background:#f3f3f3'><b>Inline Graphic Layouts</b></td><td>" + escHtml(inlineLayouts) + "</td></tr>\n" +
-      "</table>\n"
-    );
-  };
+  // The meta table lives in lib/articleDoc.js (shared with the server-side generator).
 
   const dlDoc = (tp) => {
     const slg = tp.slug || slug(tp.primaryKeyword || tp.primary_keyword || tp.title || "article");
