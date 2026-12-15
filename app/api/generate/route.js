@@ -5,7 +5,7 @@ import { GeminiConfigError } from "../../../lib/gemini";
 
 // Server-to-server article generation for the weekly "Inquiry Insights" job: same prompt, GEO rules
 // and validate-and-repair loop as the screen (lib/generateArticle.js).
-//   POST { title, primaryKeyword, blogType, secondaryKeywords?, category?, userFacts?, approvedFacts? }
+//   POST { title, primaryKeyword, blogType, secondaryKeywords?, category?, userFacts?, approvedFacts?, promotion?: "low" }
 //   Authorization: Bearer <GENERATE_API_SECRET>
 // Without GENERATE_API_SECRET set the route is closed (it spends Gemini quota).
 export const runtime = "nodejs";
