@@ -4,7 +4,8 @@
 import { VOICE_HOWTO, VOICE_STRATEGY, VOICE_ARTICLE } from "../lib/blogTypes";
 import { LOW_PROMOTION_EDITS, LOW_PROMOTION_RULES, lowPromotionVoice, voiceFor } from "../lib/articlePrompt";
 import { lowPromotionFailures, validateArticle } from "../lib/postCheck";
-import { dedupeLastUpdated } from "../lib/generateArticle";
+import { articleContextBlock } from "../lib/articleContext";
+import { dedupeLastUpdated, monthInLastUpdated } from "../lib/generateArticle";
 
 let fail = 0;
 const check = (name: string, ok: boolean) => { console.log(ok ? "ok  " : "FAIL", name); if (!ok) fail++; };
@@ -23,7 +24,7 @@ check("override comes last in the prompt", lowPrompt.trimEnd().endsWith(LOW_PROM
 check("normal prompt unchanged (still has the pitch closing)", /trusted long-term partner/.test(voiceFor("strategy", [], "")) && !/PROMOTION LEVEL: LOW/.test(voiceFor("strategy", [], "")));
 
 // 2. checks
-const goodClose = "## Your Next Step\n\nPick one region and one buyer role, and test the outreach there before widening. [Book a free strategy session with Callbox](https://www.callboxinc.com/) to plan it.";
+const goodClose = "## Your Next Step\n\nPick one region and one buyer role, and test the outreach there before widening. To talk through your own situation, you can reach the team at [Callbox](https://www.callboxinc.com/).";
 const body = "**Last updated:** December 2026\n\nHook paragraph about a stalled forecast call.\n\n> **Quick Answer:** Market entry lead generation is the work of getting first meetings abroad.\n\n## Why it matters\n\nBuyers want local relevance.\n\n## Key Takeaways\n\n- Start small\n- Localize\n\n## Frequently Asked Questions\n\n### What is it?\n\nA process.\n\n";
 const qa = "> **Quick Answer:** Market entry lead generation is the work of getting first meetings abroad.";
 const good = lowPromotionFailures(body + goodClose, qa, { metaDescription: "Learn how to open a new market with a small team and a clear first test." });
@@ -69,6 +70,46 @@ const dup = "**Last updated:** December 2026\n\nIntro.\n\n| a | b |\n|---|---|\n
 const d = dedupeLastUpdated(dup);
 check("second 'Last updated' removed, first kept", (d.match(/Last updated/gi) || []).length === 1 && d.startsWith("**Last updated:** December 2026"));
 check("nothing else removed", d.includes("Intro.") && d.includes("More.") && d.includes("| a | b |"));
+
+// 5. round 3: neutral closing, tables, scenes, Quick Answer, buyer doubts, month
+const only = (t: string, re: RegExp, opts: any = {}) => lowPromotionFailures(body + goodClose + "\n\n" + t, opts.qa ?? qa, opts).filter((x) => re.test(x));
+check("closing link text other than Callbox flagged", has(lowPromotionFailures(body + "## Your Next Step\n\nStart with one role. Explore how modern [SDR agency](https://www.callboxinc.com/) workflows help.", qa, {}), /link text/));
+check("closing pitch words flagged", has(lowPromotionFailures(body + "## Your Next Step\n\nStart with one role. To build a predictable pipeline, talk to [Callbox](https://www.callboxinc.com/).", qa, {}), /closing makes a pitch/));
+check("the neutral closing passes", lowPromotionFailures(body + goodClose, qa, {}).length === 0);
+const table = "\n| Model | Ramp Time | Overhead | Verification | Cost |\n|---|---|---|---|---|\n| In-House | Slow | High | Manual | High |\n| Agency | Fast | Low | Rigorous | Moderate |\n";
+check("one-word rating table flagged", only(table, /one-word ratings/).length === 1);
+const okTable = "\n| Model | Strength | Limit |\n|---|---|---|\n| In-house | Full control of messaging | Hiring and training take time |\n| Outsourced | Starts with a trained team | Less direct control day to day |\n";
+check("a table with strengths and limits passes", only(okTable, /one-word ratings/).length === 0);
+check("three scenes flagged, two fine", only("Picture a rep.\n\nImagine a founder.\n\nPicture a buyer.", /scenes/).length === 1 && only("Picture a rep.\n\nImagine a founder.", /scenes/).length === 0);
+check("two Expert Tips flagged", only("> **Expert Tip:** one\n\n> **Expert Tip:** two", /Expert Tips/).length === 1);
+check("Quick Answer result claim flagged", only("", /claims a result/, { qa: "> **Quick Answer:** You find CFOs by mapping roles, which improves reply rates." }).length === 1);
+const howto = { blogType: "howto" };
+check("how-to Quick Answer defining the phrase flagged", only("", /defines the title phrase/, { ...howto, qa: "> **Quick Answer:** How to find CFO emails is the process of combining signals." }).length === 1 && only("", /defines the title phrase/, { ...howto, qa: "> **Quick Answer:** Finding tech decision makers is the systematic process of verifying leaders." }).length === 1);
+check("how-to Quick Answer that answers how passes", only("", /defines the title phrase/, { ...howto, qa: "> **Quick Answer:** You find tech decision makers by mapping buying roles first, then verifying each contact." }).length === 0);
+const facts = "Reader context\nWhat makes buyers hesitate: cost, and whether a qualified meeting is worth what it costs; how this differs from the provider they already use. Answer neutrally.";
+check("first buyer doubt without a heading flagged", only("## Why mapping matters\n\nText.", /buyer doubt/, { userFacts: facts }).length === 1);
+check("first buyer doubt with a cost question heading passes", only("## Is outsourcing worth the cost?\n\nText.", /buyer doubt/, { userFacts: facts }).length === 0);
+check("no doubts in the facts, nothing required", only("", /buyer doubt/, { userFacts: "Reader context only" }).length === 0);
+check("month added to a year-only Last updated", monthInLastUpdated("**Last updated:** 2026\n\nText", "December 2026").startsWith("**Last updated:** December 2026"));
+check("a Last updated with a month is untouched", monthInLastUpdated("**Last updated:** March 2026\n\nText", "December 2026").startsWith("**Last updated:** March 2026"));
+check("plain 'Last updated: 2026' also fixed", monthInLastUpdated("Last updated: 2026\n\nText", "December 2026").startsWith("Last updated: December 2026"));
+
+// 6. the old prompt pieces that fight the low level
+const ctxLow = articleContextBlock({ title: "How to Reach Tech Buyers", primaryKeyword: "reach tech buyers", secondaryKeywords: "", blogType: "howto", promotion: "low" });
+const ctxNorm = articleContextBlock({ title: "How to Reach Tech Buyers", primaryKeyword: "reach tech buyers", secondaryKeywords: "", blogType: "howto" });
+check("normal mode keeps the three-model Callbox table", /Human \+ AI Agency \(Callbox\)/.test(ctxNorm));
+check("low mode: neutral table, Callbox and ratings gone", /never Callbox/.test(ctxLow) && !/Human \+ AI Agency|ramp time/i.test(ctxLow));
+const qaNoMetric = "> **Quick Answer:** You reach tech buyers by mapping the roles that sign off, then confirming each contact before outreach, which keeps the first message relevant to the reader and respectful of their time here.";
+const vIn = { metaTitle: "Reach Tech Buyers Without Hiring a Research Team Now", metaDescription: "Learn how to reach tech buyers with a small team and a clear first test of outreach and a plan for the quarter.", content: body.replace(qa, qaNoMetric) + goodClose, title: "How to Reach Tech Buyers", primaryKeyword: "reach tech buyers", blogType: "howto", wordRange: null, approvedNums: [], userFacts: "" };
+const needsMetric = (r: string[]) => r.some((x) => /business outcome it affects|must define the primary entity/.test(x));
+check("normal mode still demands a metric and a definition", needsMetric(validateArticle(vIn as any)));
+check("low mode does not", !needsMetric(validateArticle({ ...vIn, promotion: "low" } as any)));
+
+const sTable = "\n| Approach | Cost | Speed | Overhead |\n|---|---|---|---|\n| In-house | Fixed and high | Slow | High |\n| Outsourced | Variable | Fast | Low |\n";
+check("a table whose rows hold two ratings is flagged", only(sTable, /one-word ratings/).length === 1);
+check("CTA in the first sentence of the closing flagged", has(lowPromotionFailures(body + "## Your Next Step\n\nTo talk it through, reach the team at [Callbox](https://www.callboxinc.com/). Review your metrics and pick one region.", qa, {}), /LAST sentence/));
+check("'schedule a consultation' in the closing flagged", has(lowPromotionFailures(body + "## Your Next Step\n\nPick one region first. To schedule a consultation, reach the team at [Callbox](https://www.callboxinc.com/).", qa, {}), /closing makes a pitch/));
+check("'proven' and 'enables' in the Quick Answer flagged", only("", /claims a result/, { qa: "> **Quick Answer:** This proven strategy enables you to reach buyers." }).length === 1);
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");
 process.exit(fail ? 1 : 0);
