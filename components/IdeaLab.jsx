@@ -1,6 +1,7 @@
 "use client";
 
 import CallboxLogo from "./CallboxLogo";
+import IntroSplash from "./IntroSplash";
 import React, { useState, useMemo, useRef, useEffect } from "react";
 import { loadDrafts, saveDrafts, exportDrafts, parseImport, moveDraft, STATUSES } from "../lib/draftStore";
 import { callAI, scoutClaims, getFallbackClaims } from "../lib/ai";
@@ -151,8 +152,8 @@ const VOICE_STRATEGY = `Role:SEO & AEO Content Strategist for Callbox Inc (callb
 
 const VOICE_ARTICLE = `Role:SEO & AEO Content Strategist for Callbox Inc (callboxinc.com). Style:human,editorial,personality-driven,peer-to-peer,EEAT. Structure: Hook(1-3 sentences,punchy and personality-driven, can be a relatable scenario,a bold statement,a quote,or a metaphor. NO corporate opener. Keyword must appear within first 50-100 words) -> "What this Blog Covers" section(1 short conversational paragraph telling the reader exactly what they will get,friendly tone) -> Context or Why It Matters section(2-3 short paragraphs or bullets,frames the problem or market reality,light data or observation,no heavy stats dump) -> Core Body Sections(thematic sections NOT numbered steps NOT named pillars,each uses bold inline sub-labels or questions as mini-subheadings inside flowing prose mixed with bullets,editorial and conversational throughout) -> Inline callouts(short bold questions or statements used as visual breaks inside sections) -> Regional or Audience Breakdown section(optional but include when topic has geographic or segment angle,short and specific) -> Key Takeaways section(3-5 lines max,punchy,forward-looking,no fluff) -> FAQ section(optional,include when topic has common buyer questions,4-6 questions,each answer 35-55 words explaining the mechanism and business outcome,direct and warm) -> Closing CTA(warm and conversational,1-2 sentences + one action prompt,NO hard sell language). Rules: This is the most human and creative blog type. Humor,metaphors,and personality are encouraged. Less data-heavy than Strategy. Less instructional than How-To. Callbox appears naturally in the body once as a soft proof point and once in the closing CTA. NEVER list Callbox among competitors.` + SHARED_EXECUTIVE_TONE;
 
-const lt = { bg: "#f4f5f9", sf: "#ffffff", cd: "#ffffff", bd: "#d9dce6", tx: "#12131a", ts: "#565a6b", ac: "#4a50e0", tb: "#eceef7", tt: "#43475a", ib: "#f0f1f7", tg: "#d9dce6", ea: "#4a50e0", eb: "#ffffff", et: "#12131a", eA: "#ffffff", sT: "#15803d", hc: "#eef0f8", ok: "#15803d", wn: "#b45309", er: "#c62828", tint: "#4a50e0", tintTx: "#3b41c9", star: "#d97706" };
-const dk = { bg: "#0b0c10", sf: "#111218", cd: "#16171f", bd: "#262833", tx: "#eceef4", ts: "#9a9fb0", ac: "#7a80ff", tb: "#1c1e29", tt: "#b4b8cc", ib: "#0e0f14", tg: "#262833", ea: "#7a80ff", eb: "#16171f", et: "#cfd2de", eA: "#ffffff", sT: "#34d399", hc: "#1c1d27", ok: "#34d399", wn: "#fbbf24", er: "#f87171", tint: "#7a80ff", tintTx: "#b4b9ff", star: "#fbbf24" };
+const lt = { bg: "#f4f5f9", sf: "#ffffff", cd: "#ffffff", bd: "#d9dce6", tx: "#12131a", ts: "#565a6b", ac: "#4a50e0", tb: "#eceef7", tt: "#43475a", ib: "#f0f1f7", tg: "#d9dce6", ea: "#4a50e0", eb: "#ffffff", et: "#12131a", eA: "#ffffff", sT: "#15803d", hc: "#eef0f8", ok: "#15803d", wn: "#b45309", er: "#c62828", tint: "#4a50e0", tintTx: "#3b41c9", star: "#d97706", hd: "#3a40c8", h1a: "#14152b", h1b: "#4a50e0", h3: "#2b2f7a" };
+const dk = { bg: "#0b0c10", sf: "#111218", cd: "#16171f", bd: "#262833", tx: "#eceef4", ts: "#9a9fb0", ac: "#7a80ff", tb: "#1c1e29", tt: "#b4b8cc", ib: "#0e0f14", tg: "#262833", ea: "#7a80ff", eb: "#16171f", et: "#cfd2de", eA: "#ffffff", sT: "#34d399", hc: "#1c1d27", ok: "#34d399", wn: "#fbbf24", er: "#f87171", tint: "#7a80ff", tintTx: "#b4b9ff", star: "#fbbf24", hd: "#c4c8ff", h1a: "#ffffff", h1b: "#9ea4ff", h3: "#e1e3ff" };
 
 const TOOLTIPS = {
   home: "Back to the main dashboard",
@@ -285,14 +286,14 @@ function Content({ text, t, imageSlots }) {
   const renderBlock = (b, i) => {
         if (b.type === "h2") {
           return (
-            <h2 key={i} style={{ fontSize: 18, fontWeight: 600, margin: "22px 0 10px", color: t.tx }}>
+            <h2 key={i} style={{ fontSize: 19, fontWeight: 650, margin: "26px 0 12px", paddingBottom: 6, borderBottom: "1px solid " + t.bd, color: t.hd, letterSpacing: -0.2 }}>
               {parseBold(b.text, t.tx)}
             </h2>
           );
         }
         if (b.type === "h3") {
           return (
-            <h3 key={i} style={{ fontSize: 15, fontWeight: 600, margin: "16px 0 8px", color: t.tx }}>
+            <h3 key={i} style={{ fontSize: 15.5, fontWeight: 650, margin: "18px 0 8px", color: t.h3 }}>
               {parseBold(b.text, t.tx)}
             </h3>
           );
@@ -394,7 +395,7 @@ function ApprovedFactsEditor({ facts, setFacts, t }) {
   const hasIncomplete = facts.some(isIncompleteFact);
   return (
     <div style={{ marginBottom: 18 }}>
-      <label style={{ fontSize: 13, fontWeight: 600, display: "block", marginBottom: 4 }}>Approved facts (optional)</label>
+      <label style={{ fontSize: 13, fontWeight: 650, color: t.hd, display: "block", marginBottom: 4 }}>Approved facts (optional)</label>
       <div style={{ fontSize: 12, color: t.ts, marginBottom: 8 }}>
         Add up to {MAX_FACTS} verified statistics. Each needs the statistic, its source and a four-digit year. Only complete rows are used; the article cites each one with its source and year.
       </div>
@@ -573,6 +574,9 @@ const activeVoice =
     fontSize: 13,
     fontWeight: 500,
   });
+  // Heading styles: page titles get a soft gradient, section titles an indigo tint.
+  const gradTitle = { backgroundImage: "linear-gradient(90deg, " + t.h1a + ", " + t.h1b + ")", WebkitBackgroundClip: "text", backgroundClip: "text", WebkitTextFillColor: "transparent", color: "transparent", letterSpacing: -0.3 };
+  const secTitle = { color: t.hd, fontWeight: 650, fontSize: 14, letterSpacing: -0.1 };
   const inpS = { padding: "10px 12px", borderRadius: 8, border: "1px solid " + t.bd, background: t.ib, color: t.tx, fontSize: 13, outline: "none", boxSizing: "border-box", width: "100%" };
   const mx = { maxWidth: 1080, margin: "0 auto" };
 
@@ -1148,7 +1152,7 @@ const activeVoice =
       <div>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 16 }}>
           <div>
-            <b style={{ fontSize: 20 }}>{greet}</b>
+            <b style={{ fontSize: 24, ...gradTitle }}>{greet}</b>
             <span style={{ color: t.ts, marginLeft: 10 }}>{counts.Review ? counts.Review + (counts.Review === 1 ? " draft is" : " drafts are") + " waiting for review" : "No drafts waiting for review"}</span>
           </div>
           <div style={{ display: "flex", gap: 8 }}>
@@ -1160,7 +1164,7 @@ const activeVoice =
             </button>
           </div>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 16 }}>
+        <div className="il-stagger" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 16 }}>
           {stats.map(([l, v, sub]) => (
             <div key={l} style={{ ...card, padding: "18px 20px" }}>
               <div style={{ color: t.ts, fontSize: 13 }}>{l}</div>
@@ -1169,10 +1173,10 @@ const activeVoice =
             </div>
           ))}
         </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 20, marginTop: 20, alignItems: "stretch" }}>
+        <div className="il-stagger" style={{ display: "flex", flexWrap: "wrap", gap: 20, marginTop: 20, alignItems: "stretch" }}>
           <div style={{ ...card, flex: "3 1 520px", minWidth: 0 }}>
             <div style={{ display: "flex", justifyContent: "space-between", padding: "12px 16px" }}>
-              <b>Recent drafts</b>
+              <b style={secTitle}>Recent drafts</b>
               <span onClick={() => goTab(2)} style={{ color: t.ts, cursor: "pointer" }}>
                 View all →
               </span>
@@ -1195,7 +1199,7 @@ const activeVoice =
           </div>
           <div style={{ ...card, flex: "2 1 360px", minWidth: 0 }}>
             <div style={{ display: "flex", justifyContent: "space-between", padding: "12px 16px" }}>
-              <b>Upcoming events</b>
+              <b style={secTitle}>Upcoming events</b>
               <span style={{ color: t.ts }}>{RL[region]}</span>
             </div>
             {hydrated && upcoming.length === 0 && <div style={{ padding: "24px 16px", color: t.ts, borderTop: "1px solid " + t.bd }}>No upcoming events in the list. Update STATIC_HOLIDAYS for the new year.</div>}
@@ -1288,7 +1292,7 @@ const activeVoice =
               ))}
             </div>
           ) : (
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(168px, 1fr))", gap: 14, overflowX: "auto", alignItems: "start", paddingBottom: 6 }}>
+            <div className="il-stagger" style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(168px, 1fr))", gap: 14, overflowX: "auto", alignItems: "start", paddingBottom: 6 }}>
               {STATUSES.map((col) => {
                 const items = dVisible.filter((b) => stOf(b) === col);
                 return (
@@ -1310,7 +1314,7 @@ const activeVoice =
                     style={{ background: overCol === col ? STATUS_COLOR[col] + "22" : t.sf, borderStyle: "solid", borderWidth: "3px 1px 1px 1px", borderColor: STATUS_COLOR[col] + " " + (overCol === col ? STATUS_COLOR[col] : t.bd) + " " + (overCol === col ? STATUS_COLOR[col] : t.bd) + " " + (overCol === col ? STATUS_COLOR[col] : t.bd), borderRadius: 10, padding: 12, minHeight: 360, transition: "background .12s, border-color .12s" }}
                   >
                     <div style={{ margin: "2px 2px 14px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: 0.9, textTransform: "uppercase", color: t.tx }}>{col}</span>
+                      <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: 0.9, textTransform: "uppercase", color: col === "Idea" ? t.tx : STATUS_COLOR[col] }}>{col}</span>
                       <span style={{ minWidth: 24, textAlign: "center", padding: "1px 8px", borderRadius: 10, fontSize: 12, fontWeight: 700, fontVariantNumeric: "tabular-nums", background: STATUS_COLOR[col] + "26", color: STATUS_COLOR[col] }}>{items.length}</span>
                     </div>
                     {items.length === 0 && <div style={{ textAlign: "center", color: t.ts, fontSize: 13, padding: "26px 0", border: "1px dashed " + t.bd, borderRadius: 8 }}>Drop a card here</div>}
@@ -1379,7 +1383,7 @@ const activeVoice =
               ].filter((r) => r[0] === "Status" || r[1]);
               return (
                 <>
-                  <div style={{ fontSize: 17, fontWeight: 600, lineHeight: 1.35, marginBottom: 12 }}>{it.title}</div>
+                  <div style={{ fontSize: 17, fontWeight: 650, lineHeight: 1.35, marginBottom: 12, color: t.hd }}>{it.title}</div>
                   <div style={{ display: "grid", gridTemplateColumns: "76px 1fr", gap: 8, color: t.ts, alignItems: "center" }}>
                     {rows.map(([k, v]) => (
                       <React.Fragment key={k}>
@@ -1571,7 +1575,7 @@ const activeVoice =
         ))}
       </nav>
       <div className="il-pipe" style={{ marginTop: 16, display: "flex", flexDirection: "column", gap: 2 }}>
-        <div style={{ color: t.ts, fontSize: 11, margin: "0 10px 4px" }}>Pipeline</div>
+        <div style={{ color: t.hd, opacity: 0.8, fontSize: 11, fontWeight: 700, letterSpacing: 0.9, textTransform: "uppercase", margin: "0 10px 6px" }}>Pipeline</div>
         {STATUSES.map((st) => {
           const on = tab === 2 && dStatus === st;
           return (
@@ -1632,7 +1636,7 @@ const activeVoice =
             </button>
           </Tip>
         )}
-        <span style={{ fontSize: 14, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{view === "detail" ? "Generate / Article" : PAGE_TITLES[tab]}</span>
+        <span style={{ fontSize: 14, fontWeight: 600, color: t.hd, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{view === "detail" ? "Generate / Article" : PAGE_TITLES[tab]}</span>
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         {tab === 1 && view === "list" && genMode === "event" && (
@@ -1660,13 +1664,16 @@ const activeVoice =
 
   const shell = (body) => (
     <div className="il-shell" style={{ display: "flex", height: "100vh", background: t.bg, color: t.tx, fontFamily: 'var(--font-inter), Inter, system-ui, -apple-system, "Segoe UI", sans-serif', fontSize: 14, lineHeight: 1.5, letterSpacing: "-0.003em", WebkitFontSmoothing: "antialiased", MozOsxFontSmoothing: "grayscale", textRendering: "optimizeLegibility", fontFeatureSettings: '"cv11","ss01"' }}>
-      <style>{".il-shell button,.il-shell input,.il-shell select,.il-shell textarea{font-family:inherit}.il-shell ::selection{background:rgba(122,128,255,.35)}.il-shell ::-webkit-scrollbar{width:10px;height:10px}.il-shell ::-webkit-scrollbar-thumb{background:rgba(128,132,150,.35);border-radius:8px;border:2px solid transparent;background-clip:content-box}.il-shell ::-webkit-scrollbar-thumb:hover{background:rgba(128,132,150,.6);background-clip:content-box;border:2px solid transparent}@media(max-width:760px){.il-shell{flex-direction:column}.il-side{width:auto!important;flex-direction:row!important;align-items:center;overflow-x:auto;padding:8px!important;border-right:none!important;border-bottom:1px solid rgba(128,128,128,.25)}.il-logo{padding:0 8px 0 0!important}.il-nav{flex-direction:row!important}.il-pipe{display:none!important}.il-foot{margin-top:0!important;border-top:none!important;padding-top:0!important;flex-direction:row!important;margin-left:auto}}"}</style>
+      <style>{"@keyframes ilIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}@keyframes ilPop{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}.il-page{animation:ilIn .3s cubic-bezier(.2,.7,.2,1) backwards}.il-stagger>*{animation:ilPop .42s cubic-bezier(.2,.7,.2,1) backwards}.il-stagger>*:nth-child(1){animation-delay:.04s}.il-stagger>*:nth-child(2){animation-delay:.09s}.il-stagger>*:nth-child(3){animation-delay:.14s}.il-stagger>*:nth-child(4){animation-delay:.19s}.il-stagger>*:nth-child(5){animation-delay:.24s}.il-stagger>*:nth-child(6){animation-delay:.29s}.il-stagger>*:nth-child(n+7){animation-delay:.33s}.il-shell button{transition:background-color .16s,border-color .16s,color .16s,opacity .16s,transform .12s,box-shadow .16s}.il-shell button:not(:disabled):active{transform:scale(.97)}.il-nav button,.il-pipe button{transition:background-color .16s,color .16s,padding-left .16s}@media (prefers-reduced-motion:reduce){.il-page,.il-stagger>*{animation:none!important}.il-shell button{transition:none!important}}.il-shell button,.il-shell input,.il-shell select,.il-shell textarea{font-family:inherit}.il-shell ::selection{background:rgba(122,128,255,.35)}.il-shell ::-webkit-scrollbar{width:10px;height:10px}.il-shell ::-webkit-scrollbar-thumb{background:rgba(128,132,150,.35);border-radius:8px;border:2px solid transparent;background-clip:content-box}.il-shell ::-webkit-scrollbar-thumb:hover{background:rgba(128,132,150,.6);background-clip:content-box;border:2px solid transparent}@media(max-width:760px){.il-shell{flex-direction:column}.il-side{width:auto!important;flex-direction:row!important;align-items:center;overflow-x:auto;padding:8px!important;border-right:none!important;border-bottom:1px solid rgba(128,128,128,.25)}.il-logo{padding:0 8px 0 0!important}.il-nav{flex-direction:row!important}.il-pipe{display:none!important}.il-foot{margin-top:0!important;border-top:none!important;padding-top:0!important;flex-direction:row!important;margin-left:auto}}"}</style>
+      <IntroSplash />
       {sidebar}
       <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
         {topBar}
         <div style={{ flex: 1, overflowY: "auto" }}>
           {errBanner}
-          {body}
+          <div key={view === "detail" ? "detail" : "tab" + tab + (tab === 2 ? dView : "")} className="il-page">
+            {body}
+          </div>
         </div>
       </div>
       {bDraw}
@@ -1683,7 +1690,7 @@ const activeVoice =
             selTopic && (
               <>
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 10, marginBottom: 12 }}>
-                  <h1 style={{ fontSize: 22, fontWeight: 700, lineHeight: 1.3, flex: 1, margin: 0 }}>{selTopic.title}</h1>
+                  <h1 style={{ fontSize: 26, fontWeight: 700, lineHeight: 1.3, flex: 1, margin: 0, ...gradTitle }}>{selTopic.title}</h1>
                   <Tip text={TOOLTIPS.star}>
                     <button onClick={() => toggleBucket(selTopic)} style={{ padding: 8, borderRadius: 8, border: "1px solid " + t.bd, background: "transparent", cursor: "pointer", fontSize: 18 }}>
                       {inBucket(selTopic.title) ? "⭐" : "☆"}
@@ -2046,7 +2053,7 @@ const activeVoice =
                 {!loading && !abLoading && topics.length === 0 && (
                   <div style={{ minHeight: "calc(100vh - 150px)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 50, borderRadius: 12, border: "2px dashed " + t.bd, background: t.sf, textAlign: "center", color: t.ts, boxSizing: "border-box" }}>
                     <div style={{ fontSize: 44, marginBottom: 14 }}>{emptyMsg[0]}</div>
-                    <div style={{ fontSize: 17, fontWeight: 600, color: t.tx, maxWidth: 420 }}>{emptyMsg[1]}</div>
+                    <div style={{ fontSize: 17, fontWeight: 650, color: t.hd, maxWidth: 420 }}>{emptyMsg[1]}</div>
                   </div>
                 )}
 
@@ -2057,7 +2064,7 @@ const activeVoice =
                         {topics.length} topic ideas{genMode === "event" && selEvent ? " for " + selEvent.name : ""} · click one to generate the full article
                       </span>
                     </div>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: 16, alignItems: "stretch" }}>
+                    <div className="il-stagger" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: 16, alignItems: "stretch" }}>
                       {topics.map((tp, i) => (
                         <Tip key={i} block text="Click to generate the full article">
                           <div
@@ -2108,7 +2115,7 @@ const activeVoice =
         {tab === 2 && (
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 14, flexWrap: "wrap" }}>
-              <b style={{ fontSize: 18 }}>Drafts · {bucket.length}</b>
+              <b style={{ fontSize: 24, ...gradTitle }}>Drafts · {bucket.length}</b>
               <div style={{ display: "flex", background: t.ib, border: "1px solid " + t.bd, borderRadius: 6, padding: 2 }}>
                 {[["table", "Table"], ["board", "Board"], ["list", "List + rewrite"]].map(([k, l]) => (
                   <button key={k} onClick={() => setDView(k)} style={{ border: "none", borderRadius: 4, padding: "5px 12px", cursor: "pointer", fontSize: 12, background: dView === k ? t.cd : "transparent", color: dView === k ? t.tx : t.ts, boxShadow: dView === k ? "0 0 0 1px " + t.bd : "none" }}>
@@ -2204,7 +2211,7 @@ const activeVoice =
 
                         {isSel && (
                           <div style={{ padding: "0 18px 18px", borderTop: "1px solid " + t.bd }}>
-                            <div style={{ fontSize: 13, fontWeight: 700, marginTop: 14, marginBottom: 10 }}>✏️ Rewrite Options</div>
+                            <div style={{ ...secTitle, marginTop: 14, marginBottom: 10 }}>✏️ Rewrite Options</div>
                             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 16, marginBottom: 16 }}>
                               <div style={{ minWidth: 0 }}>
                                 <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 6, color: t.tt, letterSpacing: 0.2 }}>Tone</label>
@@ -2375,7 +2382,7 @@ const activeVoice =
           ];
           return (
             <div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 12, marginBottom: 16 }}>
+              <div className="il-stagger" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 12, marginBottom: 16 }}>
                 {stats.map(([l, v, sub, tip]) => (
                   <Tip block key={l} text={tip}>
                     <div style={{ ...card, padding: "12px 14px", cursor: "default", flex: 1 }}>
@@ -2389,7 +2396,7 @@ const activeVoice =
               <div style={{ display: "flex", gap: 20, flexWrap: "wrap", alignItems: "stretch" }}>
                 <div style={{ ...card, flex: "3 1 520px", padding: 20, minWidth: 0 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, gap: 8, flexWrap: "wrap" }}>
-                    <b>Content & SEO copy</b>
+                    <b style={secTitle}>Content & SEO copy</b>
                     <button onClick={() => copyText(counterText, setCopied, "counterCopy")} disabled={!counterText} style={{ ...btnS(false), fontSize: 12, padding: "4px 10px", opacity: counterText ? 1 : 0.5 }}>
                       {copied === "counterCopy" ? "✓ Copied!" : "Copy text"}
                     </button>
@@ -2433,7 +2440,7 @@ const activeVoice =
                   </div>
                 </div>
                 <div style={{ ...card, flex: "1 1 340px", maxWidth: "100%", padding: 20, minWidth: 0 }}>
-                  <b>SEO & platform limits</b>
+                  <b style={secTitle}>SEO & platform limits</b>
                   <div style={{ marginTop: 14 }}>
                     {limits.map(([label, v, max, unit, [txt, col]]) => (
                       <div key={label} style={{ marginBottom: 14 }}>
@@ -2450,7 +2457,7 @@ const activeVoice =
                       </div>
                     ))}
                   </div>
-                  <b style={{ display: "block", margin: "6px 0 8px" }}>Top keywords & density</b>
+                  <b style={{ ...secTitle, display: "block", margin: "6px 0 8px" }}>Top keywords & density</b>
                   <div style={{ marginBottom: 14 }}>
                     {cExtra.keywords.length === 0 ? (
                       <span style={{ color: t.ts, fontSize: 12 }}>Add text to see keywords</span>
@@ -2463,7 +2470,7 @@ const activeVoice =
                     )}
                   </div>
                   <div style={{ background: t.ib, border: "1px solid " + t.bd, borderRadius: 8, padding: 12, fontSize: 12 }}>
-                    <b>Readability (estimate)</b>
+                    <b style={{ color: t.hd, fontWeight: 650 }}>Readability (estimate)</b>
                     <div style={{ color: t.ts, marginTop: 4 }}>
                       {grade == null ? "Appears once you add text." : "Flesch-Kincaid grade " + grade.toFixed(1) + ", from sentence length and syllables."}
                     </div>
