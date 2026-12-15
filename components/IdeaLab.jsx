@@ -2203,10 +2203,10 @@ const activeVoice =
                         {isSel && (
                           <div style={{ padding: "0 18px 18px", borderTop: "1px solid " + t.bd }}>
                             <div style={{ fontSize: 13, fontWeight: 700, marginTop: 14, marginBottom: 10 }}>✏️ Rewrite Options</div>
-                            <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
-                              <div style={{ flex: 1, minWidth: 180 }}>
-                                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 5, color: t.ts }}>Tone</label>
-                                <Tip text={TOOLTIPS.tone}>
+                            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 16, marginBottom: 16 }}>
+                              <div style={{ minWidth: 0 }}>
+                                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 6, color: t.tt, letterSpacing: 0.2 }}>Tone</label>
+                                <Tip block text={TOOLTIPS.tone}>
                                   <select
                                     value={bpTone}
                                     onChange={(e) => {
@@ -2222,9 +2222,9 @@ const activeVoice =
                                   </select>
                                 </Tip>
                               </div>
-                              <div style={{ flex: 1, minWidth: 120 }}>
-                                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 5, color: t.ts }}>Min Chars</label>
-                                <Tip text={TOOLTIPS.minchars}>
+                              <div style={{ minWidth: 0 }}>
+                                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 6, color: t.tt, letterSpacing: 0.2 }}>Min Chars</label>
+                                <Tip block text={TOOLTIPS.minchars}>
                                   <input
                                     type="number"
                                     value={bpCharMin ?? ""}
@@ -2234,13 +2234,13 @@ const activeVoice =
                                       setBpRewriteDone(false);
                                     }}
                                     placeholder={String(Math.max(300, it.content.length - 300))}
-                                    style={inpS}
+                                    style={{ ...inpS, fontVariantNumeric: "tabular-nums", minHeight: 40 }}
                                   />
                                 </Tip>
                               </div>
-                              <div style={{ flex: 1, minWidth: 120 }}>
-                                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 5, color: t.ts }}>Max Chars</label>
-                                <Tip text={TOOLTIPS.maxchars}>
+                              <div style={{ minWidth: 0 }}>
+                                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 6, color: t.tt, letterSpacing: 0.2 }}>Max Chars</label>
+                                <Tip block text={TOOLTIPS.maxchars}>
                                   <input
                                     type="number"
                                     value={bpCharMax ?? ""}
@@ -2256,19 +2256,19 @@ const activeVoice =
                               </div>
                             </div>
                             <div style={{ marginBottom: 14 }}>
-                              <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 5, color: t.ts }}>Custom instructions (optional)</label>
-                              <Tip text="Extra instructions for this rewrite. They can change structure or emphasis but cannot change facts or numbers.">
+                              <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 6, color: t.tt, letterSpacing: 0.2 }}>Custom instructions (optional)</label>
+                              <Tip block text="Extra instructions for this rewrite. They can change structure or emphasis but cannot change facts or numbers.">
                                 <textarea
                                   value={bpCustom}
                                   maxLength={BP_CUSTOM_MAX}
-                                  rows={3}
+                                  rows={4}
                                   onChange={(e) => {
                                     setBpCustom(e.target.value.slice(0, BP_CUSTOM_MAX));
                                     setBpRewriteResult("");
                                     setBpRewriteDone(false);
                                   }}
                                   placeholder="e.g. Make the introduction shorter, add a comparison table for pricing, soften the closing call to action"
-                                  style={{ ...inpS, resize: "vertical", fontFamily: "inherit" }}
+                                  style={{ ...inpS, resize: "vertical", fontFamily: "inherit", lineHeight: 1.55, minHeight: 92, boxSizing: "border-box" }}
                                 />
                               </Tip>
                               <div style={{ fontSize: 11, color: t.ts, marginTop: 4, textAlign: "right" }}>
