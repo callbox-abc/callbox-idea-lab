@@ -1853,7 +1853,7 @@ const activeVoice =
 
   // ---------- Main view ----------
   return shell(
-      <div style={{ ...mx, ...(tab === 0 || tab === 1 || tab === 3 || (tab === 2 && dView !== "list") ? { maxWidth: "none", padding: "20px 28px" } : { padding: 18 }) }}>
+      <div style={{ ...mx, ...(tab === 0 || tab === 1 || tab === 3 || tab === 2 ? { maxWidth: "none", padding: "20px 28px" } : { padding: 18 }) }}>
         {tab === 0 && homeView}
 
         {tab === 1 && view === "list" && (() => {
@@ -1903,8 +1903,13 @@ const activeVoice =
           const emptyMsg =
             genMode === "event" ? ["📅", "Pick an event, then generate topic ideas"] : genMode === "custom" ? ["✍️", "Fill in the title and primary keyword, then generate the full article"] : ["✨", "Press Abrakada! for trend-inspired topic ideas"];
           return (
-            <div style={{ display: "flex", gap: 24, alignItems: "flex-start", flexWrap: "wrap" }}>
-              <div style={{ ...card, flex: "0 0 400px", maxWidth: "100%", padding: 20, boxSizing: "border-box", position: "sticky", top: 0 }}>
+            <div>
+              <div style={{ marginBottom: 16 }}>
+                <b style={{ fontSize: 24, ...gradTitle }}>Generate</b>
+                <span style={{ color: t.ts, marginLeft: 10 }}>Turn an event, a topic or a trend into a full article</span>
+              </div>
+            <div style={{ display: "flex", gap: 24, alignItems: "stretch", flexWrap: "wrap" }}>
+              <div style={{ ...card, flex: "0 0 400px", maxWidth: "100%", padding: 20, boxSizing: "border-box", position: "sticky", top: 0, alignSelf: "flex-start" }}>
                 <div style={{ display: "flex", background: t.ib, border: "1px solid " + t.bd, borderRadius: 6, padding: 2, marginBottom: 16 }}>
                   {[
                     ["event", "Event-based", TOOLTIPS.eventbased],
@@ -1983,7 +1988,7 @@ const activeVoice =
                     <div style={{ marginBottom: 12 }}>{btSel}</div>
                     <div style={{ marginBottom: 12 }}>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 6, flexWrap: "wrap" }}>
-                        <label htmlFor="custom-facts" style={{ ...lbl, marginBottom: 0 }}>
+                        <label htmlFor="custom-facts" style={{ ...lbl, marginBottom: 0, fontSize: 13, fontWeight: 650, color: t.hd }}>
                           Facts and sources to use (optional)
                         </label>
                         <button
@@ -2051,7 +2056,7 @@ const activeVoice =
                 {(loading || abLoading) && <Loader />}
 
                 {!loading && !abLoading && topics.length === 0 && (
-                  <div style={{ minHeight: "calc(100vh - 150px)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 50, borderRadius: 12, border: "2px dashed " + t.bd, background: t.sf, textAlign: "center", color: t.ts, boxSizing: "border-box" }}>
+                  <div style={{ minHeight: 440, height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 50, borderRadius: 12, border: "2px dashed " + t.bd, background: t.sf, textAlign: "center", color: t.ts, boxSizing: "border-box" }}>
                     <div style={{ fontSize: 44, marginBottom: 14 }}>{emptyMsg[0]}</div>
                     <div style={{ fontSize: 17, fontWeight: 650, color: t.hd, maxWidth: 420 }}>{emptyMsg[1]}</div>
                   </div>
@@ -2109,6 +2114,7 @@ const activeVoice =
                 )}
               </div>
             </div>
+            </div>
           );
         })()}
 
@@ -2118,7 +2124,7 @@ const activeVoice =
               <b style={{ fontSize: 24, ...gradTitle }}>Drafts · {bucket.length}</b>
               <div style={{ display: "flex", background: t.ib, border: "1px solid " + t.bd, borderRadius: 6, padding: 2 }}>
                 {[["table", "Table"], ["board", "Board"], ["list", "List + rewrite"]].map(([k, l]) => (
-                  <button key={k} onClick={() => setDView(k)} style={{ border: "none", borderRadius: 4, padding: "5px 12px", cursor: "pointer", fontSize: 12, background: dView === k ? t.cd : "transparent", color: dView === k ? t.tx : t.ts, boxShadow: dView === k ? "0 0 0 1px " + t.bd : "none" }}>
+                  <button key={k} onClick={() => setDView(k)} style={{ border: "none", borderRadius: 4, padding: "7px 14px", cursor: "pointer", fontSize: 13, background: dView === k ? t.cd : "transparent", color: dView === k ? t.tx : t.ts, boxShadow: dView === k ? "0 0 0 1px " + t.bd : "none" }}>
                     {l}
                   </button>
                 ))}
@@ -2127,6 +2133,7 @@ const activeVoice =
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginBottom: 14 }}>
               <span style={{ fontSize: 12, color: t.ts, marginRight: "auto" }}>
                 Saved in this browser only · {bucket.length} {bucket.length === 1 ? "draft" : "drafts"}
+                {dView === "list" && bucket.some((b) => !b.content) && " · " + bucket.filter((b) => !b.content).length + " without an article (hidden here)"}
                 {draftNotice && <b style={{ marginLeft: 10, color: t.sT }}>{draftNotice}</b>}
               </span>
               <Tip text="Download all saved articles as a JSON backup">
@@ -2167,7 +2174,7 @@ const activeVoice =
                           <div>
                             <div style={{ fontSize: 15, fontWeight: 600 }}>{it.title}</div>
                             <div style={{ fontSize: 12, color: t.ts, marginTop: 3 }}>
-                              {it.service} · {it.content.length} chars
+                              {it.service} · {wc(it.content).toLocaleString()} words
                               {savedLabel(it.savedAt)}
                             </div>
                           </div>
@@ -2191,7 +2198,7 @@ const activeVoice =
                                 }}
                                 style={{ ...btnS(false), fontSize: 11, padding: "4px 10px" }}
                               >
-                                ⬇
+                                ↓ DOC
                               </button>
                             </Tip>
                             <Tip text="Remove from bucket">
@@ -2202,7 +2209,7 @@ const activeVoice =
                                 }}
                                 style={{ ...btnS(false), fontSize: 11, padding: "4px 10px", color: t.er }}
                               >
-                                ✕
+                                Remove
                               </button>
                             </Tip>
                             <span style={{ fontSize: 12, color: t.ts }}>{isSel ? "▲" : "▼"}</span>
@@ -2367,7 +2374,7 @@ const activeVoice =
           const limits = [
             ["SEO meta title", counterMeta.length, 60, "chars", rangeStatus(counterMeta.length, 50, 60)],
             ["SEO meta description", counterDesc.length, 160, "chars", rangeStatus(counterDesc.length, 140, 160)],
-            ["Blog words (" + bt.label + ", " + bt.min + "-" + bt.max + ")", cStats.w, bt.max, "w", wordStatus],
+            ["Blog length (" + bt.label + ", " + bt.min + "-" + bt.max + ")", cStats.w, bt.max, "words", wordStatus],
             ["LinkedIn post", cStats.c, 3000, "chars", capStatus(cStats.c, 3000)],
             ["X / Twitter post", cStats.c, 280, "chars", capStatus(cStats.c, 280)],
             ["Cold email subject (first line)", cExtra.firstLine, 50, "chars", capStatus(cExtra.firstLine, 50)],
@@ -2382,12 +2389,16 @@ const activeVoice =
           ];
           return (
             <div>
+              <div style={{ marginBottom: 16 }}>
+                <b style={{ fontSize: 24, ...gradTitle }}>Char counter</b>
+                <span style={{ color: t.ts, marginLeft: 10 }}>Check length against SEO and platform limits</span>
+              </div>
               <div className="il-stagger" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 12, marginBottom: 16 }}>
                 {stats.map(([l, v, sub, tip]) => (
                   <Tip block key={l} text={tip}>
-                    <div style={{ ...card, padding: "12px 14px", cursor: "default", flex: 1 }}>
-                      <div style={{ fontSize: 12, color: t.ts }}>{l}</div>
-                      <div style={{ fontSize: 24, fontWeight: 600, margin: "2px 0" }}>{v.toLocaleString()}</div>
+                    <div style={{ ...card, padding: "14px 16px", cursor: "default", flex: 1 }}>
+                      <div style={{ fontSize: 13, color: t.ts }}>{l}</div>
+                      <div style={{ fontSize: 32, fontWeight: 600, margin: "6px 0", letterSpacing: -0.5, fontVariantNumeric: "tabular-nums" }}>{v.toLocaleString()}</div>
                       <div style={{ fontSize: 11, color: t.ts, minHeight: 15 }}>{sub}</div>
                     </div>
                   </Tip>
