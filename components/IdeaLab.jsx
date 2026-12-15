@@ -97,8 +97,8 @@ const VOICE_STRATEGY = `Role:SEO & AEO Content Strategist for Callbox Inc (callb
 
 const VOICE_ARTICLE = `Role:SEO & AEO Content Strategist for Callbox Inc (callboxinc.com). Style:human,editorial,personality-driven,peer-to-peer,EEAT. Structure: Hook(1-3 sentences,punchy and personality-driven, can be a relatable scenario,a bold statement,a quote,or a metaphor. NO corporate opener. Keyword must appear within first 50-100 words) -> "What this Blog Covers" section(1 short conversational paragraph telling the reader exactly what they will get,friendly tone) -> Context or Why It Matters section(2-3 short paragraphs or bullets,frames the problem or market reality,light data or observation,no heavy stats dump) -> Core Body Sections(thematic sections NOT numbered steps NOT named pillars,each uses bold inline sub-labels or questions as mini-subheadings inside flowing prose mixed with bullets,editorial and conversational throughout) -> Inline callouts(short bold questions or statements used as visual breaks inside sections) -> Regional or Audience Breakdown section(optional but include when topic has geographic or segment angle,short and specific) -> Key Takeaways section(3-5 lines max,punchy,forward-looking,no fluff) -> FAQ section(optional,include when topic has common buyer questions,4-6 questions,each answer 35-55 words explaining the mechanism and business outcome,direct and warm) -> Closing CTA(warm and conversational,1-2 sentences + one action prompt,NO hard sell language). Rules: This is the most human and creative blog type. Humor,metaphors,and personality are encouraged. Less data-heavy than Strategy. Less instructional than How-To. Callbox appears naturally in the body once as a soft proof point and once in the closing CTA. NEVER list Callbox among competitors.` + SHARED_EXECUTIVE_TONE;
 
-const lt = { bg: "#f6f7fa", sf: "#ffffff", cd: "#ffffff", bd: "#dfe1e8", tx: "#16171e", ts: "#5f6270", ac: "#5258e6", tb: "#eef0f6", tt: "#4a4d5c", ib: "#f1f2f6", tg: "#dfe1e8", ea: "#5258e6", eb: "#ffffff", et: "#16171e", eA: "#ffffff", sT: "#15803d", hc: "#f1f2f6" };
-const dk = { bg: "#0d0e12", sf: "#121319", cd: "#16171e", bd: "#23252e", tx: "#e6e7ec", ts: "#8a8d99", ac: "#6b72ff", tb: "#1c1d26", tt: "#a5a9c0", ib: "#0f1015", tg: "#23252e", ea: "#6b72ff", eb: "#16171e", et: "#c3c5ce", eA: "#ffffff", sT: "#22c55e", hc: "#1b1c25" };
+const lt = { bg: "#f4f5f9", sf: "#ffffff", cd: "#ffffff", bd: "#d9dce6", tx: "#12131a", ts: "#565a6b", ac: "#4a50e0", tb: "#eceef7", tt: "#43475a", ib: "#f0f1f7", tg: "#d9dce6", ea: "#4a50e0", eb: "#ffffff", et: "#12131a", eA: "#ffffff", sT: "#15803d", hc: "#eef0f8", ok: "#15803d", wn: "#b45309", er: "#c62828", tint: "#4a50e0", tintTx: "#3b41c9", star: "#d97706" };
+const dk = { bg: "#0b0c10", sf: "#111218", cd: "#16171f", bd: "#262833", tx: "#eceef4", ts: "#9a9fb0", ac: "#7a80ff", tb: "#1c1e29", tt: "#b4b8cc", ib: "#0e0f14", tg: "#262833", ea: "#7a80ff", eb: "#16171f", et: "#cfd2de", eA: "#ffffff", sT: "#34d399", hc: "#1c1d27", ok: "#34d399", wn: "#fbbf24", er: "#f87171", tint: "#7a80ff", tintTx: "#b4b9ff", star: "#fbbf24" };
 
 const TOOLTIPS = {
   home: "Back to the main dashboard",
@@ -1021,7 +1021,7 @@ const activeVoice =
     const d = iso ? new Date(iso) : null;
     return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "";
   };
-  const STATUS_COLOR = { Idea: "#7b7e8a", Draft: t.ac, Review: "#f5a524", Accepted: "#22c55e" };
+  const STATUS_COLOR = { Idea: isDark ? "#8b90a3" : "#6b7084", Draft: t.ac, Review: isDark ? "#f5a524" : "#d97706", Accepted: isDark ? "#34d399" : "#16a34a" };
   const statusPill = (st) => (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 6, whiteSpace: "nowrap" }}>
       <span style={{ width: 7, height: 7, borderRadius: "50%", background: STATUS_COLOR[st] }} />
@@ -1206,7 +1206,7 @@ const activeVoice =
         </span>
       </div>
       <div style={{ display: "flex", gap: 16, alignItems: "flex-start", flexWrap: "wrap" }}>
-        <div style={{ flex: "1 1 520px", minWidth: 0 }}>
+        <div style={{ flex: "1 1 560px", minWidth: 0 }}>
           {dView === "table" ? (
             <div style={card}>
               <div style={{ display: "flex", gap: 12, padding: "10px 16px", color: t.ts, fontSize: 12 }}>
@@ -1232,7 +1232,7 @@ const activeVoice =
               ))}
             </div>
           ) : (
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(150px, 1fr))", gap: 12, overflowX: "auto", alignItems: "start" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(168px, 1fr))", gap: 14, overflowX: "auto", alignItems: "start", paddingBottom: 6 }}>
               {STATUSES.map((col) => {
                 const items = dVisible.filter((b) => stOf(b) === col);
                 return (
@@ -1251,13 +1251,13 @@ const activeVoice =
                       setOverCol(null);
                       if (title != null) moveItem(title, col);
                     }}
-                    style={{ background: overCol === col ? t.hc : t.sf, border: "1px solid " + (overCol === col ? t.ac : t.bd), borderRadius: 8, padding: 10, minHeight: 220 }}
+                    style={{ background: overCol === col ? STATUS_COLOR[col] + "22" : t.sf, borderStyle: "solid", borderWidth: "3px 1px 1px 1px", borderColor: STATUS_COLOR[col] + " " + (overCol === col ? STATUS_COLOR[col] : t.bd) + " " + (overCol === col ? STATUS_COLOR[col] : t.bd) + " " + (overCol === col ? STATUS_COLOR[col] : t.bd), borderRadius: 10, padding: 12, minHeight: 360, transition: "background .12s, border-color .12s" }}
                   >
-                    <div style={{ margin: "2px 4px 10px", display: "flex", justifyContent: "space-between" }}>
-                      {statusPill(col)}
-                      <span style={{ color: t.ts }}>{items.length}</span>
+                    <div style={{ margin: "2px 2px 14px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: 0.9, textTransform: "uppercase", color: t.tx }}>{col}</span>
+                      <span style={{ minWidth: 24, textAlign: "center", padding: "1px 8px", borderRadius: 10, fontSize: 12, fontWeight: 700, fontVariantNumeric: "tabular-nums", background: STATUS_COLOR[col] + "26", color: STATUS_COLOR[col] }}>{items.length}</span>
                     </div>
-                    {items.length === 0 && <div style={{ textAlign: "center", color: t.ts, fontSize: 12, padding: "14px 0" }}>Drop a card here</div>}
+                    {items.length === 0 && <div style={{ textAlign: "center", color: t.ts, fontSize: 13, padding: "26px 0", border: "1px dashed " + t.bd, borderRadius: 8 }}>Drop a card here</div>}
                     {items.map((b) => (
                       <div
                         key={b.title}
@@ -1283,17 +1283,17 @@ const activeVoice =
                           if (title != null && title !== b.title) moveItem(title, col, b.title);
                         }}
                         onClick={() => setDSel(b.title)}
-                        style={{ ...card, padding: 10, marginBottom: 8, cursor: "grab", opacity: dragTitle === b.title ? 0.4 : 1, borderColor: dSelected && dSelected.title === b.title ? t.ac : t.bd }}
+                        style={{ background: t.cd, borderRadius: 8, padding: "13px 14px", marginBottom: 10, cursor: "grab", opacity: dragTitle === b.title ? 0.4 : 1, borderStyle: "solid", borderWidth: "1px 1px 1px 3px", borderColor: (dSelected && dSelected.title === b.title ? t.ac : t.bd) + " " + (dSelected && dSelected.title === b.title ? t.ac : t.bd) + " " + (dSelected && dSelected.title === b.title ? t.ac : t.bd) + " " + STATUS_COLOR[col], boxShadow: dSelected && dSelected.title === b.title ? "0 0 0 1px " + t.ac + ", 0 4px 14px rgba(0,0,0,.25)" : "0 1px 2px rgba(0,0,0,.18)" }}
                       >
-                        <div style={{ marginBottom: 6 }}>{b.title}</div>
-                        <div>
-                          {b.industry && <span style={chip}>{b.industry}</span>}
-                          {b.service && <span style={chip}>{b.service}</span>}
+                        <div style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.4, letterSpacing: -0.1, color: t.tx, marginBottom: 10 }}>{b.title}</div>
+                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                          {b.industry && <span style={{ ...chip, border: "1px solid " + t.ac + "44", margin: 0, fontSize: 12, padding: "2px 10px", background: t.ac + "22", color: t.tintTx, fontWeight: 600 }}>{b.industry}</span>}
+                          {b.service && <span style={{ ...chip, margin: 0, fontSize: 12, padding: "2px 10px" }}>{b.service}</span>}
                         </div>
-                        <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "2px 8px", color: t.ts, fontSize: 11, marginTop: 6 }}>
-                          <span>{b.event || ""}</span>
-                          <span>
-                            {b.content ? wc(b.content) + " w" : "Not generated"} · {fmtDate(b.editedAt || b.savedAt)}
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: "3px 10px", color: t.ts, fontSize: 12, marginTop: 12, paddingTop: 10, borderTop: "1px solid " + t.bd }}>
+                          <span style={{ color: t.tx, opacity: 0.8 }}>{b.event || ""}</span>
+                          <span style={{ fontVariantNumeric: "tabular-nums", fontStyle: b.content ? "normal" : "italic" }}>
+                            {b.content ? wc(b.content).toLocaleString() + " words" : "Not generated"} · {fmtDate(b.editedAt || b.savedAt)}
                           </span>
                         </div>
                       </div>
@@ -1304,7 +1304,7 @@ const activeVoice =
             </div>
           )}
         </div>
-        <div style={{ flex: "0 0 320px", maxWidth: "100%", ...card, padding: 18 }}>
+        <div style={{ flex: "0 0 340px", maxWidth: "100%", ...card, padding: 20, position: "sticky", top: 0 }}>
           {!dSelected ? (
             <div style={{ color: t.ts, textAlign: "center", padding: 20 }}>Select a draft</div>
           ) : (
@@ -1395,13 +1395,13 @@ const activeVoice =
                     </button>
                   </div>
                   <div style={{ display: "flex", gap: 8, justifyContent: "space-between" }}>
-                    <button onClick={() => toggleBucket(it)} style={{ ...btnS(false), color: "#ef4444" }}>
+                    <button onClick={() => toggleBucket(it)} style={{ ...btnS(false), color: t.er }}>
                       Remove
                     </button>
                     <button
                       disabled={!has || stOf(it) === "Accepted"}
                       onClick={() => moveItem(it.title, "Accepted")}
-                      style={{ padding: "7px 14px", borderRadius: 6, border: "none", background: "#16a34a", color: "#fff", fontWeight: 600, cursor: "pointer", opacity: !has || stOf(it) === "Accepted" ? 0.45 : 1 }}
+                      style={{ padding: "7px 14px", borderRadius: 6, border: "none", background: t.ok, color: isDark ? "#06281c" : "#fff", fontWeight: 600, cursor: "pointer", opacity: !has || stOf(it) === "Accepted" ? 0.45 : 1 }}
                     >
                       ✓ Mark accepted
                     </button>
@@ -1454,7 +1454,7 @@ const activeVoice =
                     </Tip>
                   )}
                   <Tip text="Remove from bucket">
-                    <button onClick={() => toggleBucket(it)} style={{ ...btnS(false), fontSize: 11, padding: "3px 8px", color: "#ef4444" }}>
+                    <button onClick={() => toggleBucket(it)} style={{ ...btnS(false), fontSize: 11, padding: "3px 8px", color: t.er }}>
                       ✕
                     </button>
                   </Tip>
@@ -1473,7 +1473,7 @@ const activeVoice =
     ["Drafts", 2, TOOLTIPS.blogpacked],
     ["Char counter", 3, TOOLTIPS.counter],
   ];
-  const draftCount = bucket.filter((b) => b.content).length;
+  const draftCount = bucket.length;
   const navBtn = (on) => ({
     display: "flex",
     justifyContent: "space-between",
@@ -1542,7 +1542,7 @@ const activeVoice =
         <Tip text={TOOLTIPS.bucket}>
           <button onClick={() => setShowBucket(!showBucket)} style={navBtn(false)}>
             <span>Starred</span>
-            <span style={{ fontSize: 12, color: "#f59e0b", fontWeight: 600 }}>⭐ {bucket.length}</span>
+            <span style={{ fontSize: 12, color: t.wn, fontWeight: 600 }}>⭐ {bucket.length}</span>
           </button>
         </Tip>
         <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 6px 0" }}>
@@ -1603,8 +1603,8 @@ const activeVoice =
   );
 
   const shell = (body) => (
-    <div className="il-shell" style={{ display: "flex", height: "100vh", background: t.bg, color: t.tx, fontFamily: 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif', fontSize: 13 }}>
-      <style>{"@media(max-width:760px){.il-shell{flex-direction:column}.il-side{width:auto!important;flex-direction:row!important;align-items:center;overflow-x:auto;padding:8px!important;border-right:none!important;border-bottom:1px solid rgba(128,128,128,.25)}.il-logo{padding:0 8px 0 0!important}.il-nav{flex-direction:row!important}.il-pipe{display:none!important}.il-foot{margin-top:0!important;border-top:none!important;padding-top:0!important;flex-direction:row!important;margin-left:auto}}"}</style>
+    <div className="il-shell" style={{ display: "flex", height: "100vh", background: t.bg, color: t.tx, fontFamily: 'var(--font-inter), Inter, system-ui, -apple-system, "Segoe UI", sans-serif', fontSize: 14, lineHeight: 1.5, letterSpacing: "-0.003em", WebkitFontSmoothing: "antialiased", MozOsxFontSmoothing: "grayscale", textRendering: "optimizeLegibility", fontFeatureSettings: '"cv11","ss01"' }}>
+      <style>{".il-shell button,.il-shell input,.il-shell select,.il-shell textarea{font-family:inherit}.il-shell ::selection{background:rgba(122,128,255,.35)}.il-shell ::-webkit-scrollbar{width:10px;height:10px}.il-shell ::-webkit-scrollbar-thumb{background:rgba(128,132,150,.35);border-radius:8px;border:2px solid transparent;background-clip:content-box}.il-shell ::-webkit-scrollbar-thumb:hover{background:rgba(128,132,150,.6);background-clip:content-box;border:2px solid transparent}@media(max-width:760px){.il-shell{flex-direction:column}.il-side{width:auto!important;flex-direction:row!important;align-items:center;overflow-x:auto;padding:8px!important;border-right:none!important;border-bottom:1px solid rgba(128,128,128,.25)}.il-logo{padding:0 8px 0 0!important}.il-nav{flex-direction:row!important}.il-pipe{display:none!important}.il-foot{margin-top:0!important;border-top:none!important;padding-top:0!important;flex-direction:row!important;margin-left:auto}}"}</style>
       {sidebar}
       <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
         {topBar}
@@ -1717,7 +1717,7 @@ const activeVoice =
                                 </div>
                               )}
                               {isCanva && g.textEquivalent === false && (
-                                <div style={{ fontSize: 12, color: "#f59e0b", marginBottom: 4 }}>This section has no figures in the text, so the graphic carries information the text does not. Add a text equivalent before publishing.</div>
+                                <div style={{ fontSize: 12, color: t.wn, marginBottom: 4 }}>This section has no figures in the text, so the graphic carries information the text does not. Add a text equivalent before publishing.</div>
                               )}
                               <div style={{ fontSize: 12, color: t.ts, margin: "4px 0" }}>{g.description}</div>
                               <div style={{ fontSize: 12, color: t.tx, margin: "4px 0", display: "flex", gap: 6, alignItems: "flex-start", justifyContent: "space-between" }}>
@@ -1790,7 +1790,7 @@ const activeVoice =
 
   // ---------- Main view ----------
   return shell(
-      <div style={{ ...mx, padding: 18 }}>
+      <div style={{ ...mx, ...(tab === 1 || (tab === 2 && dView !== "list") ? { maxWidth: "none", padding: "20px 28px" } : { padding: 18 }) }}>
         {tab === 0 && homeView}
 
         {tab === 1 && view === "list" && (() => {
@@ -1834,8 +1834,8 @@ const activeVoice =
           const emptyMsg =
             genMode === "event" ? ["📅", "Pick an event, then generate topic ideas"] : genMode === "custom" ? ["✍️", "Fill in the title and primary keyword, then generate the full article"] : ["✨", "Press Abrakada! for trend-inspired topic ideas"];
           return (
-            <div style={{ display: "flex", gap: 20, alignItems: "flex-start", flexWrap: "wrap" }}>
-              <div style={{ ...card, flex: "0 0 340px", maxWidth: "100%", padding: 16, boxSizing: "border-box" }}>
+            <div style={{ display: "flex", gap: 24, alignItems: "flex-start", flexWrap: "wrap" }}>
+              <div style={{ ...card, flex: "0 0 400px", maxWidth: "100%", padding: 20, boxSizing: "border-box", position: "sticky", top: 0 }}>
                 <div style={{ display: "flex", background: t.ib, border: "1px solid " + t.bd, borderRadius: 6, padding: 2, marginBottom: 16 }}>
                   {[
                     ["event", "Event-based", TOOLTIPS.eventbased],
@@ -1970,13 +1970,13 @@ const activeVoice =
                 )}
               </div>
 
-              <div style={{ flex: "1 1 420px", minWidth: 0 }}>
+              <div style={{ flex: "1 1 480px", minWidth: 0 }}>
                 {(loading || abLoading) && <Loader />}
 
                 {!loading && !abLoading && topics.length === 0 && (
-                  <div style={{ padding: 50, borderRadius: 12, border: "2px dashed " + t.bd, textAlign: "center", color: t.ts }}>
-                    <div style={{ fontSize: 30, marginBottom: 10 }}>{emptyMsg[0]}</div>
-                    <div style={{ fontSize: 14, fontWeight: 600, color: t.tx }}>{emptyMsg[1]}</div>
+                  <div style={{ minHeight: "calc(100vh - 150px)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 50, borderRadius: 12, border: "2px dashed " + t.bd, background: t.sf, textAlign: "center", color: t.ts, boxSizing: "border-box" }}>
+                    <div style={{ fontSize: 44, marginBottom: 14 }}>{emptyMsg[0]}</div>
+                    <div style={{ fontSize: 17, fontWeight: 600, color: t.tx, maxWidth: 420 }}>{emptyMsg[1]}</div>
                   </div>
                 )}
 
@@ -1987,12 +1987,12 @@ const activeVoice =
                         {topics.length} topic ideas{genMode === "event" && selEvent ? " for " + selEvent.name : ""} · click one to generate the full article
                       </span>
                     </div>
-                    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: 16, alignItems: "stretch" }}>
                       {topics.map((tp, i) => (
-                        <Tip key={i} text="Click to generate the full article">
+                        <Tip key={i} block text="Click to generate the full article">
                           <div
                             onClick={() => openDetail(tp)}
-                            style={{ padding: 18, borderRadius: 8, background: t.cd, border: "1px solid " + t.bd, cursor: "pointer", width: "100%", boxSizing: "border-box" }}
+                            style={{ padding: 18, borderRadius: 10, background: t.cd, border: "1px solid " + t.bd, cursor: "pointer", width: "100%", boxSizing: "border-box", display: "flex", flexDirection: "column" }}
                             onMouseEnter={(e) => {
                               e.currentTarget.style.background = t.hc;
                               e.currentTarget.style.borderColor = t.ac;
@@ -2003,7 +2003,7 @@ const activeVoice =
                             }}
                           >
                             <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 6 }}>{tp.title}</div>
-                            <div style={{ fontSize: 13, color: t.ts, marginBottom: 10 }}>{tp.hook}</div>
+                            <div style={{ fontSize: 13, color: t.ts, marginBottom: 12, flex: 1 }}>{tp.hook}</div>
                             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                               <span style={{ padding: "4px 10px", borderRadius: 6, fontSize: 11, fontWeight: 600, background: t.ac, color: "#fff" }}>{tp.service}</span>
                               {tp.inspired_by && <span style={{ padding: "4px 10px", borderRadius: 6, fontSize: 11, background: "#6366f1", color: "#fff" }}>✨ {tp.inspired_by}</span>}
@@ -2070,7 +2070,7 @@ const activeVoice =
                 </button>
               </Tip>
               <input ref={importInputRef} type="file" accept=".json,application/json" onChange={onImportFile} style={{ display: "none" }} />
-              <button onClick={clearAllDrafts} disabled={!bucket.length} style={{ ...btnS(false), fontSize: 11, padding: "4px 10px", color: "#ef4444", opacity: bucket.length ? 1 : 0.5, cursor: bucket.length ? "pointer" : "not-allowed" }}>
+              <button onClick={clearAllDrafts} disabled={!bucket.length} style={{ ...btnS(false), fontSize: 11, padding: "4px 10px", color: t.er, opacity: bucket.length ? 1 : 0.5, cursor: bucket.length ? "pointer" : "not-allowed" }}>
                 Clear all
               </button>
             </div>
@@ -2123,7 +2123,7 @@ const activeVoice =
                                   e.stopPropagation();
                                   toggleBucket(it);
                                 }}
-                                style={{ ...btnS(false), fontSize: 11, padding: "4px 10px", color: "#ef4444" }}
+                                style={{ ...btnS(false), fontSize: 11, padding: "4px 10px", color: t.er }}
                               >
                                 ✕
                               </button>
@@ -2241,7 +2241,7 @@ const activeVoice =
                               </Tip>
                               {bpRewriteResult && !bpRewriting && !bpRewriteDone && (
                                 <Tip text={TOOLTIPS.applyrewrite}>
-                                  <button onClick={() => applyBpRewrite(it)} style={{ padding: "8px 18px", borderRadius: 8, border: "none", background: "#16a34a", color: "#fff", cursor: "pointer", fontSize: 13, fontWeight: 600 }}>
+                                  <button onClick={() => applyBpRewrite(it)} style={{ padding: "8px 18px", borderRadius: 8, border: "none", background: t.ok, color: isDark ? "#06281c" : "#fff", cursor: "pointer", fontSize: 13, fontWeight: 600 }}>
                                     Apply
                                   </button>
                                 </Tip>
@@ -2281,9 +2281,9 @@ const activeVoice =
         )}
 
         {tab === 3 && (() => {
-          const GREEN = "#22c55e";
-          const AMBER = "#f5a524";
-          const RED = "#ef4444";
+          const GREEN = t.ok;
+          const AMBER = t.wn;
+          const RED = t.er;
           const rangeStatus = (v, lo, hi) => (!v ? ["", t.ts] : v > hi ? ["Over limit", RED] : v < lo ? ["Short", AMBER] : ["Optimal", GREEN]);
           const capStatus = (v, max) => (!v ? ["", t.ts] : v > max ? ["Over limit", RED] : v > max * 0.9 ? ["Near limit", AMBER] : ["Good", GREEN]);
           const wordStatus = !cStats.w ? ["", t.ts] : cStats.w > bt.max ? ["Over target", RED] : cStats.w < bt.min ? ["Under target", AMBER] : ["Within target", GREEN];
