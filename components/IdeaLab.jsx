@@ -1136,7 +1136,7 @@ const activeVoice =
     const touched = bucket.filter((b) => ["Draft", "Review"].includes(stOf(b)) && stampOf(b) >= weekAgo).length;
     const recent = [...bucket].sort((a, b) => stampOf(b) - stampOf(a)).slice(0, 10);
     const upcoming = now
-      ? events
+      ? eventsInWindow(events, now)
           .map((ev) => ({ ev, at: Date.parse((ev.date || "").slice(0, 10)) }))
           .filter((x) => x.at && x.at >= new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime())
           .sort((a, b) => a.at - b.at)
@@ -1202,7 +1202,7 @@ const activeVoice =
               <b style={secTitle}>Upcoming events</b>
               <span style={{ color: t.ts }}>{RL[region]}</span>
             </div>
-            {hydrated && upcoming.length === 0 && <div style={{ padding: "24px 16px", color: t.ts, borderTop: "1px solid " + t.bd }}>No upcoming events in the list. Update STATIC_HOLIDAYS for the new year.</div>}
+            {hydrated && upcoming.length === 0 && <div style={{ padding: "24px 16px", color: t.ts, borderTop: "1px solid " + t.bd }}>No events in the next 3 months for this region.</div>}
             {upcoming.map(({ ev, at }) => {
               const d = new Date(at);
               const days = Math.round((at - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86400000);
