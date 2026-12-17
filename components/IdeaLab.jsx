@@ -1132,23 +1132,19 @@ const activeVoice = voiceFor(blogType, approvedFacts);
 
   // The meta table and docTitle live in lib/articleDoc.js (shared with the server-side generator).
 
-  const dlDoc = (tp) => {
-    const slg = tp.slug || slug(tp.primaryKeyword || tp.primary_keyword || tp.title || "article");
-    const safeName = (slg || "article").replace(/[^a-z0-9 _-]/gi, "").trim().replace(/\s+/g, "-").toLowerCase();
-    const h = blocksToHtml(exportContent(tp));
-    const metaTable = metaTableHtml({ ...tp, slug: slg });
+  // Saves document HTML (meta table, H1, body) as the Word .doc the post auto-drafter reads.
+  const saveWordDoc = (fileSlug, title, innerHtml) => {
+    const safeName = (fileSlug || "article").replace(/[^a-z0-9 _-]/gi, "").trim().replace(/\s+/g, "-").toLowerCase();
     const b = new Blob(
       [
         "\ufeff",
         "<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word'>" +
-        "<head><meta charset='utf-8'><title>" + escHtml(docTitle(tp)) + "</title>" +
+        "<head><meta charset='utf-8'><title>" + escHtml(title) + "</title>" +
         "<style>body{font-family:Arial,sans-serif;line-height:1.7;max-width:720px;margin:40px auto}" +
         "table{border-collapse:collapse;width:100%;margin:14px 0}td,th{border:1px solid #bbb;padding:6px 10px;vertical-align:top;text-align:left}th{background:#f3f3f3}" +
         "h1{font-size:24pt}h2{font-size:17pt}h3{font-size:13pt}blockquote{background:#f3f3f3;border-left:4px solid #231F20;margin:16px 0;padding:12px 18px}</style>" +
         "</head><body>" +
-        metaTable +
-        (tp.h2 ? "" : "<h1>" + escHtml(docTitle(tp)) + "</h1>") +
-        h +
+        innerHtml +
         "</body></html>",
       ],
       { type: "application/msword;charset=utf-8" }
@@ -1161,6 +1157,51 @@ const activeVoice = voiceFor(blogType, approvedFacts);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(u);
+  };
+
+  const dlDoc = (tp) => {
+    const slg = tp.slug || slug(tp.primaryKeyword || tp.primary_keyword || tp.title || "article");
+    saveWordDoc(slg, docTitle(tp), metaTableHtml({ ...tp, slug: slg }) + (tp.h2 ? "" : "<h1>" + escHtml(docTitle(tp)) + "</h1>") + blocksToHtml(exportContent(tp)));
+  };
+
+  // "Top Blog Picks for you": the 5 extra angles of the Monday inquiry post (the generator keeps them).
+  const [picks, setPicks] = useState([]);
+  const [pickBusy, setPickBusy] = useState(null);
+  useEffect(() => {
+    let live = true;
+    fetch("/api/picks")
+      .then((r) => (r.ok ? r.json() : { picks: [] }))
+      .then((j) => live && setPicks(Array.isArray(j.picks) ? j.picks : []))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
+  const usePick = (p) => {
+    setTab(1);
+    setView("list");
+    setSelTopic(null);
+    setGraphics(null);
+    setGenMode("custom");
+    setCustomTitle(p.headline);
+    setCustomPK(p.primaryKeyword);
+    setCustomSK(p.secondaryKeywords.join(", "));
+    setBlogType(p.blogType);
+  };
+  const downloadPick = async (p) => {
+    setAiError("");
+    setPickBusy(p.slug);
+    try {
+      const res = await fetch("/api/picks/write", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug: p.slug }) });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.error || "Could not write the article (" + res.status + ").");
+      saveWordDoc(j.slug, j.title, j.html);
+      if (j.failures && j.failures.length) setAiError("Downloaded, but these checks still fail: " + j.failures.join("; "));
+    } catch (e) {
+      setAiError(e.message);
+    } finally {
+      setPickBusy(null);
+    }
   };
 
   const cpHtml = async (tp) => {
@@ -1333,6 +1374,35 @@ const activeVoice = voiceFor(blogType, approvedFacts);
             </button>
           </div>
         </div>
+        {picks.length > 0 && (
+          <div style={{ ...card, marginBottom: 20 }}>
+            <div style={{ padding: "12px 16px" }}>
+              <b style={secTitle}>Top Blog Picks for you</b>
+              <span style={{ color: t.ts, marginLeft: 10, fontSize: 12 }}>5 more angles from what buyers asked this week</span>
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 0 }}>
+              {picks.map((p) => (
+                <div key={p.slug} style={{ padding: "14px 16px", borderTop: "1px solid " + t.bd, display: "flex", flexDirection: "column", gap: 8 }}>
+                  <div>
+                    <span style={chip}>{(BTYPES.find((b) => b.id === p.blogType) || {}).label || p.blogType}</span>
+                    <span style={{ ...chip, marginRight: 0 }}>{p.themeLabel}</span>
+                  </div>
+                  <b style={{ fontSize: 14, lineHeight: 1.35 }}>{p.headline}</b>
+                  <div style={{ color: t.ts, fontSize: 12, lineHeight: 1.5, flex: 1 }}>{p.angle}</div>
+                  <div style={{ color: t.ts, fontSize: 11 }}>Keyphrase: {p.primaryKeyword}</div>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <button onClick={() => usePick(p)} style={{ ...btnS(false), fontSize: 12, padding: "4px 10px" }}>
+                      ✦ Use this idea
+                    </button>
+                    <button onClick={() => downloadPick(p)} disabled={!!pickBusy} style={{ ...btnS(false), fontSize: 12, padding: "4px 10px", opacity: pickBusy ? 0.6 : 1 }}>
+                      {pickBusy === p.slug ? "Writing…" : "⬇ Download .doc"}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="il-stagger" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 16 }}>
           {stats.map(([l, v, sub]) => (
             <div key={l} style={{ ...card, padding: "18px 20px" }}>
