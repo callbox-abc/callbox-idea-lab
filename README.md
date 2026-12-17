@@ -27,6 +27,7 @@ Open http://localhost:3000
 |---|---|---|
 | `GEMINI_API_KEY` | yes | Get one at https://aistudio.google.com/apikey |
 | `GEMINI_MODEL` | no | Defaults to `gemini-3.5-flash-lite` |
+| `GENERATOR_URL` | no | Address of the case study generator. Enables "Top Blog Picks for you" on the homepage (5 extra angles from the Monday inquiry job). Uses `GENERATE_API_SECRET`, which must equal the generator's `IDEA_LAB_API_SECRET`. Without it the section is hidden |
 
 The key is only read inside `app/api/ai/route.js` (server-side). It is never sent to the browser, so do **not** prefix it with `NEXT_PUBLIC_`.
 
