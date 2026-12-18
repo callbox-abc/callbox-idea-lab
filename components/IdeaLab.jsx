@@ -17,7 +17,8 @@ import { MAX_FACTS, MAX_USER_FACTS, emptyFact, isIncompleteFact, approvedNumbers
 import { parseJSON } from "../lib/parseJSON";
 import { MAX_ATTEMPTS, validateArticle, repairPrompt, clampMeta, failureSummary, wordDistance, guardRegressions } from "../lib/postCheck";
 import { normalizeContent } from "../lib/normalizeContent";
-import { buildSuggestPrompt, cleanInstructions, REVAMP_TONES, REVAMP_LENGTHS, REVAMP_KEEP_TONE, REVAMP_INSTR_MAX } from "../lib/revamp";
+import { wordDiff } from "../lib/revampDiff";
+import { buildSuggestPrompt, cleanInstructions, REVAMP_GOALS, REVAMP_TONES, REVAMP_LENGTHS, REVAMP_KEEP_TONE, REVAMP_INSTR_MAX } from "../lib/revamp";
 import { analyzeText, splitSections } from "../lib/revampCheck";
 import { runRevampPipeline } from "../lib/revampRun";
 import { readArticleFile } from "../lib/importFile";
@@ -536,6 +537,7 @@ export default function IdeaLab() {
   const [rvBusy, setRvBusy] = useState(false);
   const [rvSaved, setRvSaved] = useState(null);
   const [rvCopied, setRvCopied] = useState(false);
+  const [rvShowDiff, setRvShowDiff] = useState(true); // highlight what the revamp changed
   const [rvScopeOn, setRvScopeOn] = useState(false); // revamp only the chosen sections
   const [rvScope, setRvScope] = useState([]);
   const [rvInfo, setRvInfo] = useState(null); // result of the last revamp: checks, changed sections
@@ -2700,6 +2702,9 @@ const activeVoice = voiceFor(blogType, approvedFacts);
               </span>
             </div>
           );
+          const diff = rvHist.length && rvShowDiff ? wordDiff(before, rvText) : null;
+          const hl = (kind) => ({ del: { background: "rgba(239,68,68,.18)", color: t.er, textDecoration: "line-through", borderRadius: 3 }, add: { background: "rgba(34,197,94,.2)", borderRadius: 3 } })[kind];
+          const diffSide = (keep) => diff.filter((p) => p.t === "same" || p.t === keep).map((p, i) => (p.t === "same" ? <span key={i}>{p.s}</span> : <span key={i} style={hl(p.t)}>{p.s}</span>));
           const paneBody = { padding: "14px 16px", whiteSpace: "pre-wrap", wordBreak: "break-word", fontSize: 13.5, lineHeight: 1.65, overflowY: "auto", maxHeight: "calc(100vh - 300px)", minHeight: 320, color: t.tx };
           return (
             <div>
@@ -2803,11 +2808,28 @@ const activeVoice = voiceFor(blogType, approvedFacts);
                       value={rvInstr}
                       onChange={(e) => setRvInstr(e.target.value.slice(0, REVAMP_INSTR_MAX))}
                       rows={6}
+                      onKeyDown={(e) => {
+                        if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !rvBusy && rvText.trim()) {
+                          e.preventDefault();
+                          runRevamp();
+                        }
+                      }}
                       placeholder={"e.g. Open with a short story, make the tone friendlier, add a stronger call to action, simplify the intro, turn section 3 into a list..."}
                       style={{ ...inpS, resize: "vertical", fontFamily: "inherit", lineHeight: 1.5 }}
                     />
                     <div style={{ fontSize: 11, color: t.ts, marginTop: 4 }}>
-                      {rvInstr.length}/{REVAMP_INSTR_MAX} · Leave empty to just polish the writing. Numbers and claims are kept as they are.
+                      {rvInstr.length}/{REVAMP_INSTR_MAX} · Leave empty to just polish the writing. Numbers and claims are kept as they are. Ctrl+Enter to revamp.
+                    </div>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+                      {REVAMP_GOALS.map((g) => {
+                        const used = rvInstr.includes(g.instruction);
+                        return (
+                          <button key={g.label} title={g.instruction} onClick={() => addRvIdea(g.instruction)} style={{ border: "1px solid " + (used ? t.ac : t.bd), background: used ? t.ac + "22" : t.ib, color: used ? t.ac : t.tx, borderRadius: 999, padding: "4px 11px", fontSize: 12, cursor: "pointer" }}>
+                            {used ? "✓ " : "+ "}
+                            {g.label}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                   {rvText.trim() && (
@@ -2902,6 +2924,11 @@ const activeVoice = voiceFor(blogType, approvedFacts);
                         <span style={{ fontSize: 12, color: t.ts, marginRight: "auto" }}>
                           {rvHist.length ? "Revamped " + rvHist.length + (rvHist.length === 1 ? " time" : " times") + ". Nothing is saved until you press Save." : "Original text. Nothing has changed yet."}
                         </span>
+                        {rvHist.length > 0 && (
+                          <button onClick={() => setRvShowDiff((v) => !v)} aria-pressed={rvShowDiff} style={{ ...btnS(false), fontSize: 12, padding: "5px 12px", borderColor: rvShowDiff ? t.ac : t.bd, color: rvShowDiff ? t.ac : t.tx }}>
+                            {rvShowDiff ? "Hide changes" : "Show changes"}
+                          </button>
+                        )}
                         <button
                           onClick={() => {
                             navigator.clipboard && navigator.clipboard.writeText(rvText);
@@ -2972,12 +2999,12 @@ const activeVoice = voiceFor(blogType, approvedFacts);
                         {rvHist.length > 0 && (
                           <div style={paneStyle}>
                             {paneHead("Before", before, "")}
-                            <div style={paneBody}>{before}</div>
+                            <div style={paneBody}>{diff ? diffSide("del") : before}</div>
                           </div>
                         )}
                         <div style={{ ...paneStyle, borderColor: rvHist.length ? t.ac : t.bd }}>
                           {paneHead(rvHist.length ? "After" : "Original", rvText, rvHist.length ? " (" + (wc(rvText) - wc(before) >= 0 ? "+" : "") + (wc(rvText) - wc(before)) + " words)" : "")}
-                          <div style={paneBody}>{rvText}</div>
+                          <div style={paneBody}>{diff ? diffSide("add") : rvText}</div>
                         </div>
                       </div>
                     </>
