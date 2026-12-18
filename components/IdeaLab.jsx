@@ -18,6 +18,7 @@ import { parseJSON } from "../lib/parseJSON";
 import { MAX_ATTEMPTS, validateArticle, repairPrompt, clampMeta, failureSummary, wordDistance, guardRegressions } from "../lib/postCheck";
 import { normalizeContent } from "../lib/normalizeContent";
 import { wordDiff } from "../lib/revampDiff";
+import { detectScope } from "../lib/revampScope";
 import { buildSuggestPrompt, cleanInstructions, REVAMP_GOALS, REVAMP_TONES, REVAMP_LENGTHS, REVAMP_KEEP_TONE, REVAMP_INSTR_MAX } from "../lib/revamp";
 import { analyzeText, splitSections } from "../lib/revampCheck";
 import { runRevampPipeline } from "../lib/revampRun";
@@ -1025,7 +1026,9 @@ const activeVoice = voiceFor(blogType, approvedFacts);
     setRvBusy(true);
     try {
       const sections = splitSections(rvText).length;
-      const scope = rvScopeOn ? rvScope.filter((i) => i < sections) : null;
+      // Ticked sections win; otherwise the instruction can name the area itself ("only the intro").
+      const auto = rvScopeOn ? null : detectScope(cleanInstructions(rvInstr), splitSections(rvText));
+      const scope = rvScopeOn ? rvScope.filter((i) => i < sections) : auto ? auto.idx : null;
       if (rvScopeOn && !scope.length) throw new Error("Tick at least one section to revamp, or switch back to the whole article.");
       const r = await runRevampPipeline({
         text: rvText,
@@ -1038,7 +1041,7 @@ const activeVoice = voiceFor(blogType, approvedFacts);
       if (!r.text.trim()) throw new Error("The revamp came back empty. Please try again.");
       setRvHist((h) => [...h, rvText]);
       setRvText(r.text);
-      setRvInfo(r);
+      setRvInfo({ ...r, auto: auto ? auto.labels : null });
       if (splitSections(r.text).length !== sections) setRvScope([]);
     } catch (e) {
       fail(e);
@@ -2837,6 +2840,15 @@ const activeVoice = voiceFor(blogType, approvedFacts);
                         );
                       })}
                     </div>
+                    {(() => {
+                      const a = !rvScopeOn && rvText.trim() ? detectScope(rvInstr, secList) : null;
+                      if (!a) return null;
+                      return (
+                        <div style={{ marginTop: 8, fontSize: 12, padding: "7px 10px", borderRadius: 8, background: t.ac + "18", border: "1px solid " + t.ac + "55", color: t.tx }}>
+                          <b style={{ color: t.ac }}>Only this area will change:</b> {a.labels.join(" · ")}. Everything else stays exactly as it is.
+                        </div>
+                      );
+                    })()}
                   </div>
                   {rvText.trim() && (
                     <div style={{ marginBottom: 14 }}>
@@ -2986,7 +2998,7 @@ const activeVoice = voiceFor(blogType, approvedFacts);
                               {pill(!has("length"), st.pct ? Math.round(st.pct * 100) + "% of original length" : "Length")}
                               <span style={{ fontSize: 12, color: t.ts }}>
                                 Changed {rvInfo.changed.length} of {rvInfo.total} section{rvInfo.total === 1 ? "" : "s"}
-                                {rvInfo.scoped ? " (" + rvInfo.scoped + " chosen)" : ""}
+                                {rvInfo.scoped ? (rvInfo.auto ? " (only " + rvInfo.auto.join(", ") + ", from your instruction)" : " (" + rvInfo.scoped + " chosen)") : ""}
                                 {rvInfo.attempts > 1 ? " · auto-corrected " + (rvInfo.attempts - 1) + "x" : ""}
                               </span>
                             </div>
