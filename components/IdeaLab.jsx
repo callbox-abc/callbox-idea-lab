@@ -966,11 +966,17 @@ const activeVoice = voiceFor(blogType, approvedFacts);
   // Text copied from Word keeps its headings and lists as HTML on the clipboard; turn that into markdown.
   const onRevampPaste = (e) => {
     const html = e.clipboardData && e.clipboardData.getData("text/html");
-    if (!html || !/<(h[1-6]|li|table)\b/i.test(html)) return;
-    const r = articleFromHtml(html);
+    if (!html || !/<(h[1-6]|li|table|strong|b)\b|mso-list|font-weight/i.test(html)) return;
+    const r = articleFromHtml(html, { paste: true });
     if (!r.text.trim()) return;
     e.preventDefault();
-    const next = (rvText ? rvText.trimEnd() + "\n\n" : "") + r.text;
+    // Insert where the cursor is (replacing any selection), not at the end of the text.
+    const el = e.target;
+    const a = typeof el.selectionStart === "number" ? el.selectionStart : rvText.length;
+    const b = typeof el.selectionEnd === "number" ? el.selectionEnd : a;
+    const head = rvText.slice(0, a);
+    const tail = rvText.slice(b);
+    const next = r.text.includes("\n") || !head.trim() || !tail.trim() ? [head.trimEnd(), r.text, tail.trimStart()].filter(Boolean).join("\n\n") : head + r.text + tail;
     setRvText(next);
     setRvOrig(next);
     setRvHist([]);
