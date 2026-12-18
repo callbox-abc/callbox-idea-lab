@@ -447,6 +447,26 @@ function GeoCheckCard({ content, t, compact, graphics, approvedNums, meta }) {
   );
 }
 
+// Counts a number up from 0 on first render; skips the animation for non-numbers or reduced motion.
+function CountUp({ value }) {
+  const [n, setN] = useState(0);
+  const isNum = typeof value === "number";
+  useEffect(() => {
+    if (!isNum) return undefined;
+    const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let raf;
+    const start = performance.now();
+    const tick = (now) => {
+      const k = reduce ? 1 : Math.min(1, (now - start) / 700);
+      setN(Math.round(value * (1 - Math.pow(1 - k, 3))));
+      if (k < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [value, isNum]);
+  return isNum ? n.toLocaleString() : value;
+}
+
 function Loader() {
   return (
     <div style={{ padding: "28px 0" }}>
@@ -1353,17 +1373,18 @@ const activeVoice = voiceFor(blogType, approvedFacts);
           .slice(0, 8)
       : [];
     const stats = [
-      ["Drafts in progress", counts.Draft + counts.Review, touched + " edited this week"],
-      ["In review", counts.Review, counts.Review ? "waiting on you" : "nothing waiting"],
-      ["Accepted this month", pubThis, "vs " + pubLast + " last month"],
-      ["Avg. length", avg ? avg.toLocaleString() : "-", "words"],
+      ["Drafts in progress", counts.Draft + counts.Review, touched + " edited this week", t.ac],
+      ["In review", counts.Review, counts.Review ? "waiting on you" : "nothing waiting", t.wn],
+      ["Accepted this month", pubThis, "vs " + pubLast + " last month", t.ok],
+      ["Avg. length", avg ? avg.toLocaleString() : "-", "words", t.ts],
     ];
     return (
       <div>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 16 }}>
           <div>
             <b style={{ fontSize: 24, ...gradTitle }}>{greet}</b>
-            <span style={{ color: t.ts, marginLeft: 10 }}>{counts.Review ? counts.Review + (counts.Review === 1 ? " draft is" : " drafts are") + " waiting for review" : "No drafts waiting for review"}</span>
+            {now && <div style={{ color: t.ts, fontSize: 12, marginTop: 2 }}>{now.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</div>}
+            <span style={{ color: t.ts }}>{counts.Review ? counts.Review + (counts.Review === 1 ? " draft is" : " drafts are") + " waiting for review" : "No drafts waiting for review"}</span>
           </div>
           <div style={{ display: "flex", gap: 8 }}>
             <button onClick={() => importInputRef.current && importInputRef.current.click()} style={btnS(false)}>
@@ -1404,28 +1425,64 @@ const activeVoice = voiceFor(blogType, approvedFacts);
           </div>
         )}
         <div className="il-stagger" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 16 }}>
-          {stats.map(([l, v, sub]) => (
-            <div key={l} style={{ ...card, padding: "18px 20px" }}>
+          {stats.map(([l, v, sub, accent]) => (
+            <div key={l} className="il-lift" style={{ ...card, padding: "18px 20px", borderTop: "2px solid " + accent }}>
               <div style={{ color: t.ts, fontSize: 13 }}>{l}</div>
-              <div style={{ fontSize: 32, fontWeight: 600, margin: "6px 0", letterSpacing: -0.5, fontVariantNumeric: "tabular-nums" }}>{v}</div>
+              <div style={{ fontSize: 32, fontWeight: 600, margin: "6px 0", letterSpacing: -0.5, fontVariantNumeric: "tabular-nums" }}><CountUp value={typeof v === "number" ? v : v === "-" ? v : Number(String(v).replace(/,/g, ""))} /></div>
               <div style={{ color: t.ts, fontSize: 12 }}>{sub}</div>
             </div>
           ))}
+        </div>
+        <div className="il-page" style={{ ...card, marginTop: 20, padding: "14px 16px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 10 }}>
+            <b style={secTitle}>Pipeline</b>
+            <span style={{ color: t.ts, fontSize: 12 }}>{bucket.length} {bucket.length === 1 ? "article" : "articles"}</span>
+          </div>
+          {bucket.length === 0 ? (
+            <div style={{ height: 8, borderRadius: 4, background: t.ib }} />
+          ) : (
+            <div style={{ display: "flex", height: 8, borderRadius: 4, overflow: "hidden", background: t.ib, gap: 2 }}>
+              {STATUSES.filter((st) => counts[st] > 0).map((st) => (
+                <div key={st} title={st + ": " + counts[st]} className="il-grow" style={{ flex: counts[st], background: STATUS_COLOR[st], transition: "flex .3s" }} />
+              ))}
+            </div>
+          )}
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 16, marginTop: 10 }}>
+            {STATUSES.map((st) => (
+              <button key={st} onClick={() => { goTab(2); setDStatus(st); if (dView === "list") setDView("table"); }} style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "none", border: "none", padding: 0, color: t.ts, fontSize: 12, cursor: "pointer" }}>
+                <span style={{ width: 7, height: 7, borderRadius: "50%", background: STATUS_COLOR[st] }} />
+                {st} <b style={{ color: t.tx, fontWeight: 600 }}>{counts[st]}</b>
+              </button>
+            ))}
+          </div>
         </div>
         <div className="il-stagger" style={{ display: "flex", flexWrap: "wrap", gap: 20, marginTop: 20, alignItems: "stretch" }}>
           <div style={{ ...card, flex: "3 1 520px", minWidth: 0 }}>
             <div style={{ display: "flex", justifyContent: "space-between", padding: "12px 16px" }}>
               <b style={secTitle}>Recent drafts</b>
-              <span onClick={() => goTab(2)} style={{ color: t.ts, cursor: "pointer" }}>
+              <button onClick={() => goTab(2)} style={{ color: t.ts, cursor: "pointer", background: "none", border: "none", padding: 0, fontSize: "inherit" }}>
                 View all →
-              </span>
+              </button>
             </div>
-            {recent.length === 0 && <div style={{ padding: "24px 16px", color: t.ts, borderTop: "1px solid " + t.bd }}>No drafts yet. Generate one to see it here.</div>}
+            {recent.length === 0 && (
+              <div style={{ padding: "32px 16px", color: t.ts, borderTop: "1px solid " + t.bd, textAlign: "center" }}>
+                <div style={{ marginBottom: 12 }}>No drafts yet. Generate one to see it here.</div>
+                <button onClick={() => goTab(1)} style={btnS(true)}>✦ Create your first draft</button>
+              </div>
+            )}
             {recent.map((b) => (
               <div
                 key={b.title}
+                role="button"
+                tabIndex={0}
                 onClick={() => (b.content ? openFromBucket(b) : (setDSel(b.title), goTab(2)))}
-                style={{ display: "flex", gap: 12, alignItems: "center", padding: "13px 16px", borderTop: "1px solid " + t.bd, cursor: "pointer", fontSize: 14 }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    e.currentTarget.click();
+                  }
+                }}
+                style={{ display: "flex", gap: 12, alignItems: "center", padding: "13px 16px", borderTop: "1px solid " + t.bd, cursor: "pointer", fontSize: 14, transition: "background-color .14s" }}
                 onMouseEnter={(e) => (e.currentTarget.style.background = t.hc)}
                 onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
               >
@@ -1457,7 +1514,7 @@ const activeVoice = voiceFor(blogType, approvedFacts);
                       {ev.icon} {ev.name}
                     </div>
                     <div style={{ color: t.ts, fontSize: 12 }}>
-                      {days === 0 ? "today" : "in " + days + (days === 1 ? " day" : " days")} · {n ? n + (n === 1 ? " draft" : " drafts") : "no drafts"}
+                      <span style={days <= 7 ? { color: t.wn, fontWeight: 600 } : undefined}>{days === 0 ? "today" : "in " + days + (days === 1 ? " day" : " days")}</span> · {n ? n + (n === 1 ? " draft" : " drafts") : "no drafts"}
                     </div>
                   </div>
                   <button
@@ -1519,8 +1576,17 @@ const activeVoice = voiceFor(blogType, approvedFacts);
               {[...dVisible].sort((a, b) => stampOf(b) - stampOf(a)).map((b) => (
                 <div
                   key={b.title}
+                  className="il-row"
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      e.currentTarget.click();
+                    }
+                  }}
                   onClick={() => setDSel(b.title)}
-                  style={{ display: "flex", gap: 12, alignItems: "center", padding: "10px 16px", borderTop: "1px solid " + t.bd, cursor: "pointer", background: dSelected && dSelected.title === b.title ? t.hc : "transparent" }}
+                  style={{ display: "flex", gap: 12, alignItems: "center", padding: "10px 16px", borderTop: "1px solid " + t.bd, cursor: "pointer", background: dSelected && dSelected.title === b.title ? t.hc : undefined, boxShadow: dSelected && dSelected.title === b.title ? "inset 3px 0 0 " + t.ac : "none" }}
                 >
                   <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{b.title}</span>
                   <span style={{ width: 92, fontSize: 12 }}>{statusPill(stOf(b))}</span>
@@ -1580,6 +1646,11 @@ const activeVoice = voiceFor(blogType, approvedFacts);
                           setDragTitle(null);
                           setOverCol(null);
                           if (title != null && title !== b.title) moveItem(title, col, b.title);
+                        }}
+                        className="il-lift"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") setDSel(b.title);
                         }}
                         onClick={() => setDSel(b.title)}
                         style={{ background: t.cd, borderRadius: 8, padding: "13px 14px", marginBottom: 10, cursor: "grab", opacity: dragTitle === b.title ? 0.4 : 1, borderStyle: "solid", borderWidth: "1px 1px 1px 3px", borderColor: (dSelected && dSelected.title === b.title ? t.ac : t.bd) + " " + (dSelected && dSelected.title === b.title ? t.ac : t.bd) + " " + (dSelected && dSelected.title === b.title ? t.ac : t.bd) + " " + STATUS_COLOR[col], boxShadow: dSelected && dSelected.title === b.title ? "0 0 0 1px " + t.ac + ", 0 4px 14px rgba(0,0,0,.25)" : "0 1px 2px rgba(0,0,0,.18)" }}
@@ -1716,8 +1787,8 @@ const activeVoice = voiceFor(blogType, approvedFacts);
 
   const bDraw = showBucket ? (
     <>
-      <div onClick={() => setShowBucket(false)} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.3)", zIndex: 999 }} />
-      <div style={{ position: "fixed", top: 0, right: 0, width: 280, maxWidth: "85vw", height: "100vh", background: t.sf, borderLeft: "1px solid " + t.bd, zIndex: 1000, display: "flex", flexDirection: "column" }}>
+      <div className="il-fade" onClick={() => setShowBucket(false)} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.3)", zIndex: 999 }} />
+      <div className="il-slide" style={{ position: "fixed", top: 0, right: 0, width: 280, maxWidth: "85vw", height: "100vh", background: t.sf, borderLeft: "1px solid " + t.bd, zIndex: 1000, display: "flex", flexDirection: "column" }}>
         <div style={{ padding: "12px 14px", borderBottom: "1px solid " + t.bd, display: "flex", justifyContent: "space-between" }}>
           <b style={{ fontSize: 14 }}>⭐ Bucket ({bucket.length})</b>
           <button onClick={() => setShowBucket(false)} style={{ background: "none", border: "none", color: t.tx, cursor: "pointer", fontSize: 16 }}>
@@ -1904,7 +1975,7 @@ const activeVoice = voiceFor(blogType, approvedFacts);
 
   const shell = (body) => (
     <div className="il-shell" style={{ display: "flex", height: "100vh", background: t.bg, color: t.tx, fontFamily: 'var(--font-inter), Inter, system-ui, -apple-system, "Segoe UI", sans-serif', fontSize: 14, lineHeight: 1.5, letterSpacing: "-0.003em", WebkitFontSmoothing: "antialiased", MozOsxFontSmoothing: "grayscale", textRendering: "optimizeLegibility", fontFeatureSettings: '"cv11","ss01"' }}>
-      <style>{"@keyframes ilIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}@keyframes ilPop{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}.il-page{animation:ilIn .3s cubic-bezier(.2,.7,.2,1) backwards}.il-stagger>*{animation:ilPop .42s cubic-bezier(.2,.7,.2,1) backwards}.il-stagger>*:nth-child(1){animation-delay:.04s}.il-stagger>*:nth-child(2){animation-delay:.09s}.il-stagger>*:nth-child(3){animation-delay:.14s}.il-stagger>*:nth-child(4){animation-delay:.19s}.il-stagger>*:nth-child(5){animation-delay:.24s}.il-stagger>*:nth-child(6){animation-delay:.29s}.il-stagger>*:nth-child(n+7){animation-delay:.33s}.il-shell button{transition:background-color .16s,border-color .16s,color .16s,opacity .16s,transform .12s,box-shadow .16s}.il-shell button:not(:disabled):active{transform:scale(.97)}.il-nav button,.il-pipe button{transition:background-color .16s,color .16s,padding-left .16s}@media (prefers-reduced-motion:reduce){.il-page,.il-stagger>*{animation:none!important}.il-shell button{transition:none!important}}.il-shell button,.il-shell input,.il-shell select,.il-shell textarea{font-family:inherit}.il-shell ::selection{background:rgba(122,128,255,.35)}.il-shell ::-webkit-scrollbar{width:10px;height:10px}.il-shell ::-webkit-scrollbar-thumb{background:rgba(128,132,150,.35);border-radius:8px;border:2px solid transparent;background-clip:content-box}.il-shell ::-webkit-scrollbar-thumb:hover{background:rgba(128,132,150,.6);background-clip:content-box;border:2px solid transparent}@media(max-width:760px){.il-shell{flex-direction:column}.il-side{width:auto!important;flex-direction:row!important;align-items:center;overflow-x:auto;padding:8px!important;border-right:none!important;border-bottom:1px solid rgba(128,128,128,.25)}.il-logo{padding:0 8px 0 0!important}.il-nav{flex-direction:row!important}.il-pipe{display:none!important}.il-foot{margin-top:0!important;border-top:none!important;padding-top:0!important;flex-direction:row!important;margin-left:auto}}"}</style>
+      <style>{"@keyframes ilIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}@keyframes ilPop{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}.il-page{animation:ilIn .3s cubic-bezier(.2,.7,.2,1) backwards}.il-stagger>*{animation:ilPop .42s cubic-bezier(.2,.7,.2,1) backwards}.il-stagger>*:nth-child(1){animation-delay:.04s}.il-stagger>*:nth-child(2){animation-delay:.09s}.il-stagger>*:nth-child(3){animation-delay:.14s}.il-stagger>*:nth-child(4){animation-delay:.19s}.il-stagger>*:nth-child(5){animation-delay:.24s}.il-stagger>*:nth-child(6){animation-delay:.29s}.il-stagger>*:nth-child(n+7){animation-delay:.33s}.il-shell button{transition:background-color .16s,border-color .16s,color .16s,opacity .16s,transform .12s,box-shadow .16s}.il-shell button:not(:disabled):active{transform:scale(.97)}.il-nav button,.il-pipe button{transition:background-color .16s,color .16s,padding-left .16s}@media (prefers-reduced-motion:reduce){.il-page,.il-stagger>*{animation:none!important}.il-shell button{transition:none!important}}.il-shell button,.il-shell input,.il-shell select,.il-shell textarea{font-family:inherit}.il-shell :is(button,input,select,textarea,a):focus-visible{outline:2px solid rgba(122,128,255,.9);outline-offset:2px}.il-shell input:not([type=checkbox]):not([type=radio]):focus,.il-shell textarea:focus,.il-shell select:focus{border-color:rgba(122,128,255,.9)!important;box-shadow:0 0 0 3px rgba(122,128,255,.18)}.il-shell button:not(:disabled):hover{filter:brightness(1.1)}.il-shell button:disabled{cursor:not-allowed}.il-grow{transform-origin:left;animation:ilGrow .7s cubic-bezier(.2,.7,.2,1) backwards}@keyframes ilGrow{from{transform:scaleX(0)}to{transform:none}}@keyframes ilFade{from{opacity:0}to{opacity:1}}@keyframes ilSlide{from{transform:translateX(100%)}to{transform:none}}.il-fade{animation:ilFade .2s ease}.il-slide{animation:ilSlide .26s cubic-bezier(.2,.7,.2,1)}.il-nav button:not(:disabled):hover,.il-pipe button:not(:disabled):hover{transform:translateX(2px)}@media (prefers-reduced-motion:reduce){.il-grow,.il-fade,.il-slide{animation:none!important}.il-nav button:hover,.il-pipe button:hover{transform:none!important}}.il-row:hover{background:rgba(128,132,150,.12)}.il-lift{transition:transform .16s,box-shadow .16s,border-color .16s}.il-lift:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,.18)}@media (prefers-reduced-motion:reduce){.il-lift:hover{transform:none}}.il-shell ::selection{background:rgba(122,128,255,.35)}.il-shell ::-webkit-scrollbar{width:10px;height:10px}.il-shell ::-webkit-scrollbar-thumb{background:rgba(128,132,150,.35);border-radius:8px;border:2px solid transparent;background-clip:content-box}.il-shell ::-webkit-scrollbar-thumb:hover{background:rgba(128,132,150,.6);background-clip:content-box;border:2px solid transparent}@media(max-width:760px){.il-shell{flex-direction:column}.il-side{width:auto!important;flex-direction:row!important;align-items:center;overflow-x:auto;padding:8px!important;border-right:none!important;border-bottom:1px solid rgba(128,128,128,.25)}.il-logo{padding:0 8px 0 0!important}.il-nav{flex-direction:row!important}.il-pipe{display:none!important}.il-foot{margin-top:0!important;border-top:none!important;padding-top:0!important;flex-direction:row!important;margin-left:auto}}"}</style>
       <IntroSplash />
       {sidebar}
       <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
@@ -2313,6 +2384,15 @@ const activeVoice = voiceFor(blogType, approvedFacts);
                       {topics.map((tp, i) => (
                         <Tip key={i} block text="Click to generate the full article">
                           <div
+                            className="il-lift"
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={(e) => {
+                              if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                                e.preventDefault();
+                                openDetail(tp);
+                              }
+                            }}
                             onClick={() => openDetail(tp)}
                             style={{ padding: 18, borderRadius: 10, background: t.cd, border: "1px solid " + t.bd, cursor: "pointer", width: "100%", boxSizing: "border-box", display: "flex", flexDirection: "column" }}
                             onMouseEnter={(e) => {
@@ -2940,7 +3020,7 @@ const activeVoice = voiceFor(blogType, approvedFacts);
               <div className="il-stagger" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 12, marginBottom: 16 }}>
                 {stats.map(([l, v, sub, tip]) => (
                   <Tip block key={l} text={tip}>
-                    <div style={{ ...card, padding: "14px 16px", cursor: "default", flex: 1 }}>
+                    <div className="il-lift" style={{ ...card, padding: "14px 16px", cursor: "default", flex: 1 }}>
                       <div style={{ fontSize: 13, color: t.ts }}>{l}</div>
                       <div style={{ fontSize: 32, fontWeight: 600, margin: "6px 0", letterSpacing: -0.5, fontVariantNumeric: "tabular-nums" }}>{v.toLocaleString()}</div>
                       <div style={{ fontSize: 11, color: t.ts, minHeight: 15 }}>{sub}</div>
